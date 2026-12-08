@@ -19,6 +19,7 @@ Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4)
 1. Veli (servis kodu + kendi telefonu) girer → "➕ Çocuğumu Ekle": çocuğun adı, sınıfı, **ev adresi** (adres aranır) ya da anlık konum.
 2. Kayıt **"onay bekliyor"** olarak şoför/yönetici ekranında 👥 Öğrenciler listesinin başında görünür (bildirim + sayaç). Onaylanana kadar rota, geofence ve seferde yer almaz.
 3. **Onayla** → öğrenci olur, veliye "kaydınız onaylandı" bildirimi gider ve canlı takip açılır. **Reddet** (nedenle) → veli nedeni görür, düzeltip yeniden gönderir.
+- **Şoför ve yönetici ikisi de onaylayabilir; yönetici takip eder:** her karar ("✅ Deniz kaydını şoför onayladı" / "✖ … yönetici reddetti (neden)") şoför ve yöneticinin olay günlüğüne düşer ve ikisine de bildirim gider; veli bu günlüğü görmez.
 - Onaylı çocuğu olmayan veli canlı konumu ve şoför bilgisini göremez; bir veli en fazla 5 bekleyen kayıt açabilir.
 - **Güvenlik notu:** giriş yalnızca servis kodu + telefondur; servis kodunu bilen herkes "veli" olarak kayıt isteği gönderebilir, ancak hiçbir şeyi onay olmadan göremez. Üretimde SMS doğrulaması (OTP) eklenmesi önerilir.
 - Sunucu: `student_requests` tablosu, `addChildRequest` / `cancelRequest` / `resolveRequest` işlemleri.

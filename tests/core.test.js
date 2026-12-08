@@ -66,6 +66,8 @@ t('veli çocuk ekler, yönetici onaylar/reddeder', () => {
   C.ops.resolveRequest(d, { id, approve: true, edit: { cls: '2-B' } }, A);
   const kid = d.students[d.students.length - 1];
   assert.equal(d.requests.length, 0); assert.equal(kid.cls, '2-B'); assert.equal(kid.parentPhone, '5329998877'); assert(d.events.some((e) => e.type === 'childok' && e.studentId === kid.id));
+  assert(d.events.some((e) => e.type === 'childlog' && /yönetici onayladı/.test(e.message)));
+  assert(d.events.some((e) => e.type === 'childlog' && /reddetti \(eksik\)/.test(e.message)));
 });
 t('tüm öğrenciler silinir; yabancı silemez', () => {
   const d = doc();

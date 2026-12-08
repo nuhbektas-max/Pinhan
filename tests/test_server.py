@@ -186,6 +186,9 @@ class Requests(unittest.TestCase):
         st = S(pt); self.assertEqual(st["requests"], []); kid = st["students"][0]
         self.assertEqual((kid["name"], kid["cls"], kid["lat"]), ("Deniz", "2-B", 39.9))
         self.assertTrue(any(e["type"] == "childok" for e in st["events"]))
+        logs = [e["message"] for e in S(at)["events"] if e["type"] == "childlog"]
+        self.assertTrue(any("şoför reddetti (Adres eksik)" in m for m in logs) and any("yönetici onayladı" in m for m in logs), logs)
+        self.assertFalse(any(e["type"] == "childlog" for e in S(pt)["events"]))  # karar günlüğü yalnız şoför/yönetici
         op(at, "deleteStudent", id=kid["id"])
 
 

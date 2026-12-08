@@ -215,8 +215,9 @@ def build_state(v, a):
 PUSH_TITLES = {"approach": "🚌 Servis yaklaşıyor", "arrived": "🔔 Servis kapıda", "picked": "✅ Servise bindi",
                "dropped": "🏠 Teslim edildi", "trip": "🚌 Sefer", "absence": "🚫 Servis değişikliği",
                "speed": "⚠️ Hız uyarısı", "locreq": "📍 Konum isteği",
-               "childreq": "🧒 Yeni öğrenci kaydı", "childok": "✅ Kaydınız onaylandı"}
-DRIVER_EVENTS = {"absence", "speed", "locreq", "childreq"}
+               "childreq": "🧒 Yeni öğrenci kaydı", "childlog": "🧒 Kayıt kararı", "childok": "✅ Kaydınız onaylandı"}
+ROLE_TR = {"driver": "şoför", "admin": "yönetici"}
+DRIVER_EVENTS = {"absence", "speed", "locreq", "childreq", "childlog"}
 
 
 def push_recipients(v, typ, student_id):
@@ -511,9 +512,13 @@ def op_resolveRequest(v, a, args):
             "lat": o["lat"] if o.get("lat") is not None else r["lat"], "lng": o["lng"] if o.get("lng") is not None else r["lng"],
             "parentName": r["parent_name"], "parentPhone": r["phone"]})
         db().execute("DELETE FROM student_requests WHERE id=?", (r["id"],))
-        add_event(v, "childok", f"{o.get('name') or r['name']} kaydı onaylandı; artık servis takibinde.", sid)
+        nm = o.get("name") or r["name"]
+        add_event(v, "childok", f"{nm} kaydı onaylandı; artık servis takibinde.", sid)
+        add_event(v, "childlog", f"✅ {nm} kaydını {ROLE_TR[a['role']]} onayladı.")
     else:
-        db().execute("UPDATE student_requests SET status='rejected', reason=? WHERE id=?", (str(args.get("reason") or "")[:200], r["id"]))
+        reason = str(args.get("reason") or "")[:200]
+        db().execute("UPDATE student_requests SET status='rejected', reason=? WHERE id=?", (reason, r["id"]))
+        add_event(v, "childlog", f"✖ {r['name']} kaydını {ROLE_TR[a['role']]} reddetti" + (f" ({reason})." if reason else "."))
 
 
 def op_deleteAllStudents(v, a, args):

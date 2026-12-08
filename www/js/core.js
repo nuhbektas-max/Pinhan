@@ -30,6 +30,7 @@ window.PN = window.PN || {};
   }
 
   /** Yönetim yetkisi: şoför ve yönetici (sefer/GPS işlemleri yalnızca şoförde kalır). */
+  const ROLE_TR_C = { driver: 'şoför', admin: 'yönetici' };
   const canManage = (auth) => auth.role === 'driver' || auth.role === 'admin';
   const need = (cond, msg) => { if (!cond) throw new Error(msg); };
   const findStudent = (doc, id) => { const s = doc.students.find((x) => x.id === id); need(s, 'Öğrenci bulunamadı'); return s; };
@@ -187,7 +188,11 @@ window.PN = window.PN || {};
           lat: o.lat != null ? +o.lat : r.lat, lng: o.lng != null ? +o.lng : r.lng, parentName: r.parentName, parentPhone: r.parentPhone });
         doc.students.push(st); doc.requests = list.filter((x) => x.id !== r.id);
         addEvent(doc, { type: 'childok', studentId: st.id, message: `${st.name} kaydı onaylandı; artık servis takibinde.` });
-      } else { r.status = 'rejected'; r.reason = String(a.reason || '').slice(0, 200); }
+        addEvent(doc, { type: 'childlog', message: `✅ ${st.name} kaydını ${ROLE_TR_C[auth.role]} onayladı.` });
+      } else {
+        r.status = 'rejected'; r.reason = String(a.reason || '').slice(0, 200);
+        addEvent(doc, { type: 'childlog', message: `✖ ${r.name} kaydını ${ROLE_TR_C[auth.role]} reddetti${r.reason ? ' (' + r.reason + ')' : ''}.` });
+      }
     },
     deleteAllStudents(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');

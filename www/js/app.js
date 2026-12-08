@@ -326,8 +326,8 @@
       const pend = (doc.requests || []).filter((q) => q.status === 'pending').length;
       $('dStudents').textContent = '👥 Öğrenciler' + (pend ? ' (' + pend + ' onay bekliyor)' : '');
       const key = 'pinhan.dseen.' + App.sess.code, seen = +localStorage.getItem(key) || (doc.events.length ? doc.events[doc.events.length - 1].id : 0);
-      const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed', 'childreq'].includes(e.type));
-      fresh.forEach((e) => UI.notify(e.type === 'speed' ? '⚠️ Hız uyarısı' : e.type === 'absence' ? '🚫 Servis değişikliği' : e.type === 'childreq' ? '🧒 Yeni öğrenci kaydı' : '📍 Konum isteği', e.message));
+      const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed', 'childreq', 'childlog'].includes(e.type));
+      fresh.forEach((e) => UI.notify(e.type === 'speed' ? '⚠️ Hız uyarısı' : e.type === 'absence' ? '🚫 Servis değişikliği' : e.type === 'childreq' ? '🧒 Yeni öğrenci kaydı' : e.type === 'childlog' ? '🧒 Kayıt kararı' : '📍 Konum isteği', e.message));
       if (doc.events.length) localStorage.setItem(key, doc.events[doc.events.length - 1].id);
       if (fresh.some((e) => e.type === 'locreq') && !this.studentsOpen) { /* kart üzerinde de görünür */ }
     },
