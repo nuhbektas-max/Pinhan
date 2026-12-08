@@ -504,7 +504,7 @@
       $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div><button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { b.querySelector('#pOut').onclick = logout; });
       $('pCall').onclick = () => { window.location.href = U.telLink(App.doc.vehicle.driverPhone); };
       $('pAbsent').onclick = () => this.absentModal();
-      $('pMyLoc').onclick = () => this.sendMyLocation();
+      $('pMyLoc').onclick = () => this.homeModal();
       $('pLog').onclick = () => this.logModal();
       $('pPhoto').onclick = () => this.photoModal();
     },
@@ -582,12 +582,28 @@
         if (del) del.onclick = async () => { await B.op(App.sess, 'setPhoto', { id: k.id, photo: '' }); PN.Photo.forget(); UI.toast('Fotoğraf silindi', 'ok'); UI.closeModal(); };
       });
     },
-    async sendMyLocation() {
-      try {
-        UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
-        await B.op(App.sess, 'proposeLocation', { id: this.kid, lat: p.lat, lng: p.lng });
-        UI.toast('Yeni ev konumunuz şoför onayına gönderildi', 'ok');
-      } catch (e) { UI.toast(e.message, 'err'); }
+    homeModal() {
+      const k = App.doc.students.find((x) => x.id === this.kid) || {};
+      UI.modal('Ev Adresi / Konumu', `
+        <p class="notice show">Adresi yazıp kaydedin ya da şu anki konumunuzu kullanın. Değişiklik onay beklemeden hemen uygulanır.</p>
+        <label>Ev adresi<textarea id="hAddr" rows="3" placeholder="Mahalle, sokak, no, ilçe">${U.esc(k.address || '')}</textarea></label>
+        <button class="btn big primary" id="hSave">📍 Adresi Bul ve Kaydet</button>
+        <button class="btn big" id="hGps">🎯 Şu Anki Konumumu Ev Yap</button>`, (b) => {
+        const save = async (fn) => {
+          try { const r = await fn(); await B.op(App.sess, 'setHome', { id: k.id, lat: r.lat, lng: r.lng, address: r.address }); UI.toast('Ev konumu güncellendi', 'ok'); UI.closeModal(); }
+          catch (e) { UI.toast(e.message, 'err'); }
+        };
+        b.querySelector('#hSave').onclick = () => save(async () => {
+          const q = b.querySelector('#hAddr').value.trim(); need(q, 'Adres girin');
+          UI.toast('Adres aranıyor…'); const g = await PN.Maps.geocode(q); return { lat: g.lat, lng: g.lng, address: q };
+        });
+        b.querySelector('#hGps').onclick = () => save(async () => {
+          UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
+          let addr = ''; try { addr = await PN.Maps.reverseGeocode(p); } catch (er) { /* */ }
+          return { lat: p.lat, lng: p.lng, address: addr || (k.address || '') };
+        });
+      });
+      function need(c, m) { if (!c) throw new Error(m); }
     },
     logModal() {
       const ev = App.doc.events.slice().reverse();

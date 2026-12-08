@@ -50,6 +50,7 @@ class Api(unittest.TestCase):
         # biniş + konum önerisi
         self.op(dt, "stopAction", id=kid["id"], action="picked")
         self.assertTrue([e for e in self.state(pt)["events"] if e["type"] == "picked"])
+        self.op(pt, "setHome", id=kid["id"], lat=40.1, lng=32.9, address="Test Mah.")
         self.op(pt, "proposeLocation", id=kid["id"], lat=39.9, lng=32.8)
         self.assertIsNotNone(self.state(dt)["students"][2]["pendingLoc"])
         self.op(dt, "resolveLocation", id=kid["id"], approve=True)

@@ -118,6 +118,15 @@ window.PN = window.PN || {};
       s.pendingLoc = { lat: +a.lat, lng: +a.lng, ts: Date.now() };
       addEvent(doc, { type: 'locreq', studentId: s.id, message: `${s.name} için yeni ev konumu onay bekliyor.` });
     },
+    /** Veli kendi çocuğunun ev adresini/konumunu doğrudan günceller (onay gerekmez). */
+    setHome(doc, a, auth) {
+      const s = findStudent(doc, a.id);
+      need(canManage(auth) || U().normPhone(s.parentPhone) === U().normPhone(auth.phone), 'Yetki yok');
+      const lat = +a.lat, lng = +a.lng;
+      need(isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180, 'Geçersiz konum');
+      s.lat = lat; s.lng = lng; s.address = String(a.address || s.address || '').slice(0, 300); s.pendingLoc = null;
+      addEvent(doc, { type: 'locreq', studentId: s.id, message: `${s.name} için ev konumu veli tarafından güncellendi.` });
+    },
     resolveLocation(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');
       const s = findStudent(doc, a.id);

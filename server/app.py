@@ -379,6 +379,20 @@ def op_proposeLocation(v, a, args):
     add_event(v, "locreq", f"{s['name']} için yeni ev konumu onay bekliyor.", s["id"])
 
 
+def op_setHome(v, a, args):
+    s = get_student(v, args.get("id"))
+    need(manage(a) or norm_phone(s["parent_phone"]) == a["phone"])
+    try:
+        lat, lng = float(args["lat"]), float(args["lng"])
+    except (KeyError, TypeError, ValueError):
+        raise ApiError("Geçersiz konum")
+    if not (abs(lat) <= 90 and abs(lng) <= 180):
+        raise ApiError("Geçersiz konum")
+    db().execute("UPDATE students SET lat=?, lng=?, address=?, pending_lat=NULL, pending_lng=NULL, pending_ts=NULL WHERE id=?",
+                 (lat, lng, str(args.get("address") or s["address"] or "")[:300], s["id"]))
+    add_event(v, "locreq", f"{s['name']} için ev konumu veli tarafından güncellendi.", s["id"])
+
+
 def op_resolveLocation(v, a, args):
     need(manage(a))
     s = get_student(v, args.get("id"))

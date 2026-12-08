@@ -53,6 +53,12 @@ t('biniş/iniş olayları ve akşam seferi başlangıç durumu', () => {
   C.ops.endTrip(d, {}, D); C.ops.startTrip(d, { mode: 'evening' }, D);
   assert(d.students.every((x) => x.stopState === 'picked'));
 });
+t('veli ev adresini doğrudan ayarlar; yabancı veli ayarlayamaz', () => {
+  const d = doc(), s = d.students[0];
+  C.ops.setHome(d, { id: s.id, lat: 3, lng: 4, address: 'x' }, { role: 'parent', phone: '05320000011' }); assert.equal(s.lat, 3);
+  assert.throws(() => C.ops.setHome(d, { id: s.id, lat: 3, lng: 4 }, { role: 'parent', phone: '05999999999' }));
+  assert.equal(s.address, 'x');
+});
 t('veli konum önerisi onay/ret', () => {
   const d = doc(), s = d.students[0];
   C.ops.proposeLocation(d, { id: s.id, lat: 1, lng: 2 }, { role: 'parent', phone: '05320000011' });
