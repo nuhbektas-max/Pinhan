@@ -1,6 +1,6 @@
 # Okul Servisi Canlı Takip ve Akıllı Güzergâh Sistemi
 
-Şoförün GPS konumunu velilerle gerçek zamanlı paylaşan, öğrenci evlerini haritada işaretleyip rota öneren, Capacitor ile **Android APK** olarak paketlenen uygulama. Roller: **Şoför**, **Yönetici** ve **Veli** (Servis Kodu + Telefon ile şifresiz giriş).
+Şoförün GPS konumunu velilerle gerçek zamanlı paylaşan, öğrenci evlerini haritada işaretleyip rota öneren, Capacitor ile **Android APK** olarak paketlenen uygulama. Roller: **Şoför**, **Yönetici** ve **Veli** (sunucu modunda: yönetici şifreyle girer; şoför ve veli yöneticinin verdiği **davet koduyla** girer).
 
 ## Hızlı deneme (sunucu ve Android gerekmez)
 ```bash
@@ -14,7 +14,8 @@ Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli**
 Repo herkese açık olabileceğinden **telefon ve şifre koda yazılmaz**; üretilen yerel dosya/ortam değişkeniyle verilir. Şifre hiçbir yerde düz metin saklanmaz (PBKDF2/werkzeug karması).
 - **Yerel mod / APK:** `DRIVER_PHONE=05xx... ADMIN_USER=admin ADMIN_PASSWORD='...' node scripts/make-local-config.js` → `www/js/local.config.js` (gitignore'lu; şoför telefonu + tuzlu PBKDF2 karması). Dosya varsa demo hesapları gizlenir, şifre tanımlı yöneticinin telefonla girişi kapanır. **APK'yı bu dosya yerindeyken derleyin**; yoksa uygulama demo numaralarıyla açılır. Not: yerel modda veri cihazdadır ve APK içindeki karma çıkarılabilir; gerçek güvenlik için sunucu modunu kullanın.
 - **Sunucu (`BACKEND: 'remote'`):** `DRIVER_PHONE=... ADMIN_USER=admin ADMIN_PASSWORD='...' [SERVICE_CODE=ANK-001] python3 server/app.py` — açılışta şoför telefonu ve yönetici karması veritabanına uygulanır. Yönetici girişi `/api/login` (`username` + `password`); 5 hatalı denemeden sonra 60 sn kilit. Şifre tanımlıysa yöneticinin yalnız telefonla girişi kapanır.
-- Girişte yönetici için "🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)" düğmesi çıkar (Yönetici APK'sında varsayılan). Şoför/veli hâlâ servis kodu + telefonla girer; SMS doğrulaması (OTP) önerilir.
+- **Kullanıcı tanımlama (sunucu modu):** Yönetici uygulamasında ⚙ Ayarlar → "👥 Şoför ve veli tanımla" ile kişinin **telefonu, adı ve görevi** (şoför/veli) girilir; 6 haneli **davet kodu** üretilir ve kişiye iletilir. Kişi uygulamayı kurar, **servis kodu + telefon + davet kodu** ile girer; görevi (şoför/veli) yönetici atamıştır. Tanımsız numara giremez. Yönetici kaydı silerse kişinin açık oturumu da hemen kapanır. 5 hatalı denemeden sonra 60 sn kilit. `DRIVER_PHONE` artık yalnızca şoför bilgisini görüntü için yazar; giriş için şoföre de davet gerekir. Yerel (demo) modda bu sistem yoktur.
+- Girişte yönetici için "🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)" düğmesi çıkar (Yönetici APK'sında varsayılan). Yerel demo modunda şoför/veli servis kodu + telefonla girer; sunucu modunda davet kodu gerekir.
 
 ## Harita (tamamen ücretsiz)
 Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OpenStreetMap karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Rota servisi yanıt vermezse en yakın komşu sıralaması kullanılır. Şoförün "Yol Tarifi" düğmesi cihazdaki harita uygulamasını açar (`geo:`).
@@ -22,12 +23,12 @@ Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4)
 **OSM sınırları:** herkese açık OSM karo, OSRM ve Nominatim sunucuları yalnızca hafif kullanım içindir (Nominatim ≤1 istek/sn; yoğun/ticari uygulama trafiğine izin vermez). Trafik bilgisi yoktur, Türkiye adres kalitesi ticari haritalardan düşük olabilir (haritadan seçme her zaman çalışır). Yoğun kullanımda `OSM_TILE_URL`, `OSRM_URL`, `NOMINATIM_URL` değerlerini kendi/ücretli sunucunuza (MapTiler, Stadia, kendi OSRM'iniz…) çevirin. Gece teması CARTO karolarını kullanır (atıf şartı vardır).
 
 ## Öğrenci kaydı: veli ekler, şoför/yönetici onaylar
-1. Veli (servis kodu + kendi telefonu) girer → "➕ Çocuğumu Ekle": çocuğun adı, sınıfı, **ev adresi** (adres aranır) ya da anlık konum.
+1. Veli (yöneticinin tanımladığı telefon + davet kodu) girer → "➕ Çocuğumu Ekle": çocuğun adı, sınıfı, **ev adresi** (adres aranır) ya da anlık konum.
 2. Kayıt **"onay bekliyor"** olarak şoför/yönetici ekranında 👥 Öğrenciler listesinin başında görünür (bildirim + sayaç). Onaylanana kadar rota, geofence ve seferde yer almaz.
 3. **Onayla** → öğrenci olur, veliye "kaydınız onaylandı" bildirimi gider ve canlı takip açılır. **Reddet** (nedenle) → veli nedeni görür, düzeltip yeniden gönderir.
 - **Şoför ve yönetici ikisi de onaylayabilir; yönetici takip eder:** her karar ("✅ Deniz kaydını şoför onayladı" / "✖ … yönetici reddetti (neden)") şoför ve yöneticinin olay günlüğüne düşer ve ikisine de bildirim gider; veli bu günlüğü görmez.
 - Onaylı çocuğu olmayan veli canlı konumu ve şoför bilgisini göremez; bir veli en fazla 5 bekleyen kayıt açabilir.
-- **Güvenlik notu:** giriş yalnızca servis kodu + telefondur; servis kodunu bilen herkes "veli" olarak kayıt isteği gönderebilir, ancak hiçbir şeyi onay olmadan göremez. Üretimde SMS doğrulaması (OTP) eklenmesi önerilir.
+- **Güvenlik notu:** sunucu modunda yalnızca yöneticinin tanımladığı ve davet kodunu bilen kişiler girebilir.
 - Sunucu: `student_requests` tablosu, `addChildRequest` / `cancelRequest` / `resolveRequest` işlemleri.
 
 ## Ev adresi / konumu (veli)
@@ -116,6 +117,6 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 ## Bilinen sınırlar (dürüst notlar)
 - **Push (FCM) kurulum gerektirir:** Kodu hazır, ama Firebase projesi sizin olmalı (aşağıdaki "Push bildirimleri" bölümü). Kurulmazsa uygulama açıkken yerel bildirim + ses çalışır, kapalıyken bildirim gelmez.
 - Veli ETA'sı kuş uçuşu×1,3 ve güncel hızdan (20–60 km/s) hesaplanır; trafikli canlı ETA değildir. Şoför ekranındaki rota OSRM ile hesaplanır.
-- Şifresiz giriş (kod + telefon) tahmin edilebilir; üretimde SMS OTP eklenmesi önerilir. Sunucuyu HTTPS arkasında çalıştırın.
+- Davet kodu 6 haneli; kilit mekanizması vardır. İsterseniz SMS OTP eklenebilir. Sunucuyu HTTPS arkasında çalıştırın.
 - APK'lar derlenip imzalandı ancak **gerçek bir cihazda/emülatörde denenmedi**; web arayüzü ve sunucu test edildi (`npm test`: 17 JS testi, `python3 -m unittest tests.test_server`: 4 test, tarayıcı duman testi). OSM sunucularına bu geliştirme ortamından erişilemediği için gerçek karo/rota/adres çağrıları testlerde sahte yanıtla denendi.
 - Eski `proposeLocation`/`resolveLocation` (konum önerisi + onay) arka uçta durur ama veli arayüzü artık `setHome` kullanır.

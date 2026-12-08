@@ -98,3 +98,15 @@ CREATE TABLE IF NOT EXISTS student_requests (      -- Velinin eklediği, şoför
   reason TEXT NOT NULL DEFAULT '',
   ts INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS invites (               -- Yöneticinin tanımladığı şoför/veli hesapları + giriş (davet) kodu
+  id TEXT PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  phone TEXT NOT NULL,                             -- normalize: son 10 hane
+  role TEXT NOT NULL CHECK (role IN ('driver','parent')),
+  name TEXT NOT NULL DEFAULT '',
+  code TEXT NOT NULL,                              -- 6 haneli davet kodu
+  created INTEGER NOT NULL,
+  last_login INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (vehicle_id, phone)
+);

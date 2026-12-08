@@ -97,8 +97,8 @@ window.PN = window.PN || {};
       if (!r.ok) throw new Error(j.error || 'Sunucu hatası (' + r.status + ')');
       return j;
     },
-    login(code, phone) {
-      return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, phone }) });
+    login(code, phone, invite) {
+      return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, phone, invite }) });
     },
     loginAdmin(code, username, password) {
       return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, username, password }) });

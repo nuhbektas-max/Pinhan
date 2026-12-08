@@ -6,6 +6,31 @@ os.environ["PINHAN_SECRET"] = "test"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
 import app as srv  # noqa: E402
 import push  # noqa: E402
+from flask.testing import FlaskClient  # noqa: E402
+
+
+class _Client(FlaskClient):
+    """Eski testlerin telefonla girişi için: davet yoksa test veritabanına davet açar (şoför/yönetici/veli telefonlarına göre)."""
+    def post(self, path, *a, **kw):
+        j = kw.get("json")
+        if path == "/api/login" and j and "phone" in j and "invite" not in j and "username" not in j and str(j.get("code", "")).upper() == "ANK-001":
+            ph = srv.norm_phone(j["phone"])
+            if len(ph) >= 10:
+                con = srv.sqlite3.connect(srv.DB_PATH)
+                if ph == "5320000099":  # yönetici: şifreyle
+                    con.execute("UPDATE vehicles SET admin_user='boss', admin_hash=? WHERE code='ANK-001'", (srv.generate_password_hash("pw"),)); con.commit(); con.close()
+                    return super().post(path, json={"code": j["code"], "username": "boss", "password": "pw"})
+                role = "driver" if ph == "5320000001" else "parent"
+                row = con.execute("SELECT code FROM invites WHERE phone=?", (ph,)).fetchone()
+                if not row:
+                    con.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES (?,1,?,?,?,?,0)", ("i" + ph, ph, role, "T", "123456")); con.commit()
+                con.close()
+                j = dict(j, invite="123456")
+                return super().post(path, json=j)
+        return super().post(path, *a, **kw)
+
+
+srv.app.test_client_class = _Client
 
 
 class Api(unittest.TestCase):
@@ -196,7 +221,9 @@ class AdminPassword(unittest.TestCase):
     def test_user_password_login(self):
         import os
         os.environ.update(DRIVER_PHONE="0544 000 11 22", ADMIN_USER="admin", ADMIN_PASSWORD="Test-Pass-123")
-        srv.init_db(); srv.seed(demo=True); srv.apply_credentials()
+        srv.init_db(); srv.seed(demo=True)
+        con = srv.sqlite3.connect(srv.DB_PATH); con.execute("DELETE FROM invites WHERE role='driver'"); con.commit(); con.close()
+        srv.apply_credentials()
         for k in ("DRIVER_PHONE", "ADMIN_USER", "ADMIN_PASSWORD"): os.environ.pop(k)
         c = srv.app.test_client()
         lg = lambda **b: c.post("/api/login", json=dict(code="ANK-001", **b))
@@ -206,14 +233,52 @@ class AdminPassword(unittest.TestCase):
         self.assertEqual(c.post("/api/op", json={"token": tok, "op": "startTrip", "args": {"mode": "morning"}}).status_code, 403)  # sefer şoförün
         self.assertEqual(lg(username="admin", password="yanlis").status_code, 401)
         self.assertEqual(lg(username="baska", password="Test-Pass-123").status_code, 401)
-        self.assertEqual(lg(phone="05320000099").get_json()["role"], "parent")  # şifre varken yalnız telefonla yönetici girişi kapalı
-        self.assertEqual(lg(phone="05440001122").get_json()["role"], "driver")  # şoför telefonu uygulandı
+        self.assertEqual(lg(phone="05320000099", invite="000000").status_code, 401)  # yalnız telefonla yönetici girişi yok
+        con = srv.sqlite3.connect(srv.DB_PATH); self.assertEqual(con.execute("SELECT driver_phone FROM vehicles").fetchone()[0], "5440001122"); con.close()  # şoför telefonu görüntü için uygulandı
+        self.assertEqual(lg(phone="05440001122", invite="123456").status_code, 401)  # davetsiz şoför giremez
         self.assertNotIn("Test-Pass-123", open(srv.DB_PATH, "rb").read().decode("latin-1"))  # şifre düz metin saklanmaz
         for _ in range(5): lg(username="admin", password="x")
         self.assertEqual(lg(username="admin", password="Test-Pass-123").status_code, 429)  # kilit
         srv._FAILS.clear()
         # temizlik: diğer testler için telefonla yönetici girişi geri gelsin
         con = srv.sqlite3.connect(srv.DB_PATH); con.execute("UPDATE vehicles SET admin_hash='', admin_user='', driver_phone='5320000001'"); con.commit(); con.close()
+
+
+class Invites(unittest.TestCase):
+    def test_admin_defines_users(self):
+        srv.init_db(); srv.seed(demo=True)
+        c = srv.app.test_client()
+        con = srv.sqlite3.connect(srv.DB_PATH); con.execute("DELETE FROM invites"); con.commit(); con.close()
+        at = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000099"}).get_json()["token"]  # (test kılıfı: şifreli yönetici)
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        L = lambda ph, inv, code="ANK-001": c.post("/api/login", json={"code": code, "phone": ph, "invite": inv})
+        self.assertEqual(L("05441112233", "123456").status_code, 401)  # tanımsız numara giremez
+        self.assertEqual(op(at, "addInvite", phone="123", role="driver").status_code, 400)
+        self.assertEqual(op(at, "addInvite", phone="05441112233", role="admin").status_code, 400)
+        self.assertEqual(op(at, "addInvite", phone="0544 111 22 33", role="driver", name="Kemal Usta").status_code, 200)
+        self.assertEqual(op(at, "addInvite", phone="05441112233", role="parent").status_code, 400)  # aynı numara iki kez
+        self.assertEqual(op(at, "addInvite", phone="05446667788", role="parent", name="Veli Bir").status_code, 200)
+        inv = {i["phone"]: i for i in S(at)["invites"]}
+        self.assertEqual((inv["5441112233"]["role"], len(inv["5441112233"]["code"])), ("driver", 6))
+        self.assertEqual(S(at)["vehicle"]["driverName"], "Kemal Usta")
+        self.assertEqual(L("05441112233", "000000").status_code, 401)  # yanlış kod
+        self.assertEqual(L("05441112233", inv["5441112233"]["code"], "BASKA").status_code, 401)
+        dr = L("05441112233", inv["5441112233"]["code"]); self.assertEqual(dr.get_json()["role"], "driver"); dt = dr.get_json()["token"]
+        pt = L("0544 666 77 88", inv["5446667788"]["code"]).get_json()["token"]
+        self.assertNotIn("invites", S(dt)); self.assertNotIn("invites", S(pt))
+        self.assertEqual(op(dt, "addInvite", phone="05440000000", role="parent").status_code, 403)  # yalnız yönetici
+        self.assertEqual(op(pt, "removeInvite", id=inv["5441112233"]["id"]).status_code, 403)
+        self.assertGreater(next(i for i in S(at)["invites"] if i["phone"] == "5441112233")["lastLogin"], 0)
+        # silinince açık oturum da düşer
+        self.assertEqual(op(at, "removeInvite", id=inv["5446667788"]["id"]).status_code, 200)
+        self.assertEqual(c.get("/api/state", query_string={"token": pt}).status_code, 401)
+        self.assertEqual(L("05446667788", inv["5446667788"]["code"]).status_code, 401)
+        self.assertEqual(S(dt)["vehicle"]["code"], "ANK-001")
+        # kaba kuvvet kilidi
+        for _ in range(5): L("05441112233", "999999")
+        self.assertEqual(L("05441112233", inv["5441112233"]["code"]).status_code, 429)
+        srv._FAILS.clear()
 
 
 class SeedAndDeleteAll(unittest.TestCase):

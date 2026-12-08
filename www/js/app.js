@@ -100,10 +100,10 @@
   /* ---------- Oturum ---------- */
   const App = { sess: null, unsub: null, doc: null };
 
-  async function doLogin(code, phone, admin) {
+  async function doLogin(code, phone, admin, invite) {
     $('loginErr').textContent = '';
     try {
-      const sess = admin ? await B.loginAdmin(code, admin.user, admin.pass) : await B.login(code, phone);
+      const sess = admin ? await B.loginAdmin(code, admin.user, admin.pass) : await B.login(code, phone, invite);
       if (admin) $('inPass').value = '';
       if (PN.ROLE && sess.role !== PN.ROLE) throw new Error('Bu uygulama yalnızca ' + ROLE_TR[PN.ROLE] + ' hesapları içindir. Bu numara ' + ROLE_TR[sess.role] + ' olarak kayıtlı; ilgili uygulamayı kullanın.');
       SS.setItem(SK, JSON.stringify(sess));
@@ -127,15 +127,15 @@
   }
   let adminMode = PN.ROLE === 'admin';
   function setMode(on) {
-    adminMode = on; $('adminFields').hidden = !on; $('phoneRow').hidden = on;
+    adminMode = on; $('adminFields').hidden = !on; $('phoneRow').hidden = on; $('inviteRow').hidden = on || B.name !== 'remote'; // davet kodu yalnız sunucu modunda
     $('btnMode').textContent = on ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
     $('btnMode').hidden = !!PN.ROLE && PN.ROLE !== 'admin'; // şoför/veli uygulamalarında yönetici girişi yok
   }
   setMode(adminMode);
   if (PN.LOCAL) { const d = $('demoBox'); if (d) d.hidden = true; } // gerçek kimlik bilgileri varsa demo hesapları gizli
   $('btnMode').onclick = () => setMode(!adminMode);
-  $('btnLogin').onclick = () => (adminMode ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value }) : doLogin($('inCode').value, $('inPhone').value));
-  ['inPhone', 'inPass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); }));
+  $('btnLogin').onclick = () => (adminMode ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value }) : doLogin($('inCode').value, $('inPhone').value, null, $('inInvite').value));
+  ['inPhone', 'inInvite', 'inPass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); }));
   document.querySelectorAll('.chip[data-code]').forEach((c) => c.onclick = () => doLogin(c.dataset.code, c.dataset.phone));
   $('backendInfo').textContent = B.name === 'local'
     ? 'Yerel demo modu: veriler bu cihazda tutulur. Şoför ve veli hesaplarını farklı sekmelerde açarak canlı takibi deneyebilirsiniz.'
@@ -423,6 +423,32 @@
       });
     },
 
+    /* --- kullanıcı tanımlama (yönetici): şoför/veli + davet kodu --- */
+    usersModal() {
+      const draw = () => {
+        const inv = (App.doc.invites || []), ROLE = { driver: '👨‍✈️ Şoför', parent: '👪 Veli' };
+        const html = `<small>Kişiyi tanımlayın, çıkan 6 haneli kodu ona iletin. Kişi uygulamayı kurup servis kodu + telefon + bu kodla girer. Silerseniz erişimi hemen kapanır.</small>
+          <div class="card"><div class="grid2"><label>Görev<select id="uRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option></select></label>
+          <label>Ad soyad<input id="uName" placeholder="Ad Soyad"></label></div>
+          <label>Telefon<input id="uPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
+          <button class="btn ok" id="uAdd">＋ Tanımla ve kod üret</button></div>` +
+          (inv.length ? inv.map((i) => `<div class="card"><div class="top"><div style="flex:1"><div class="nm">${ROLE[i.role] || i.role} · ${U.esc(i.name || '—')}</div>
+            <small>${U.esc(i.phone)} · ${i.lastLogin ? 'son giriş ' + U.fmtTime(i.lastLogin) : 'henüz girmedi'}</small></div>
+            <div><b style="font-size:1.3em;letter-spacing:2px">${U.esc(i.code)}</b></div></div>
+            <div class="btnrow"><button class="btn sm bad" data-id="${i.id}">🗑 Sil</button></div></div>`).join('') : '<small>Henüz tanımlı kullanıcı yok.</small>');
+        const body = $('mBody'); $('mTitle').textContent = 'Kullanıcılar'; body.innerHTML = html;
+        body.querySelector('#uAdd').onclick = async () => {
+          try { await this.op('addInvite', { role: body.querySelector('#uRole').value, name: body.querySelector('#uName').value, phone: body.querySelector('#uPhone').value }); UI.toast('Tanımlandı — kodu kişiye iletin', 'ok'); await refresh(); } catch (e) { /* this.op uyardı */ }
+        };
+        body.querySelectorAll('button[data-id]').forEach((bt) => bt.onclick = async () => {
+          if (!confirm('Bu kullanıcının erişimi kapatılsın mı?')) return;
+          try { await this.op('removeInvite', { id: bt.dataset.id }); await refresh(); } catch (e) { /* this.op uyardı */ }
+        });
+      };
+      const refresh = async () => { App.doc = await B.state(App.sess); draw(); };
+      UI.modal('Kullanıcılar', '', draw);
+    },
+
     /* --- ayarlar / yedek --- */
     settingsModal() {
       const doc = App.doc, v = doc.vehicle, opt = (arr, cur, fmt) => arr.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${fmt(x)}</option>`).join('');
@@ -438,6 +464,7 @@
         <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
         ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
+        ${App.sess.role === 'admin' && B.name === 'remote' ? '<button class="btn" id="sUsers">👥 Şoför ve veli tanımla (davet kodu)</button>' : ''}
         ${B.name === 'local' ? '<button class="btn" id="sReset">♻ Demo verisini sıfırla</button>' : ''}
         <button class="btn bad" id="sOut">Çıkış Yap</button>`, (b) => {
         const speed = doc.events.filter((e) => e.type === 'speed').slice(-8).reverse();
@@ -465,6 +492,7 @@
           } catch (er) { UI.toast('Dosya okunamadı: ' + er.message, 'err'); }
         };
         const bat = b.querySelector('#sBat'); if (bat) bat.onclick = () => { localStorage.removeItem('pinhan.battery.ok'); UI.closeModal(); this.batteryPrompt(); };
+        const us = b.querySelector('#sUsers'); if (us) us.onclick = () => this.usersModal();
         const rs = b.querySelector('#sReset'); if (rs) rs.onclick = () => { if (confirm('Tüm demo verisi sıfırlansın mı?')) { PN.LocalBackend.reset(); logout(); } };
         b.querySelector('#sOut').onclick = logout;
       });
