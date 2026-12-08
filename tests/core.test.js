@@ -84,4 +84,17 @@ t('şoför düzenlemesi/içe aktarma fotoğrafı ezmez ya da dışarıdan sokmaz
   C.ops.importStudents(d, { students: [{ name: 'X', photo: 'data:image/jpeg;base64,BBBB' }] }, D);
   assert.equal(d.students[d.students.length - 1].photo, '');
 });
+t('yönetici: öğrenci/ayar yönetir, sefer ve GPS işlemlerini yapamaz', () => {
+  const d = doc(), A = { role: 'admin', phone: '05320000099' };
+  C.ops.upsertStudent(d, { student: { name: 'Yeni' } }, A); C.ops.setSettings(d, { geofenceM: 250 }, A);
+  C.ops.setAbsence(d, { id: d.students[0].id, morning: true }, A);
+  assert.equal(d.vehicle.geofenceM, 250); assert.equal(d.students.length, 7);
+  for (const [op, args] of [['startTrip', { mode: 'morning' }], ['pushLocation', { lat: 1, lng: 1 }], ['endTrip', {}], ['setRoute', {}]]) assert.throws(() => C.ops[op](d, args, A), /Yetki/, op);
+  C.ops.startTrip(d, { mode: 'morning' }, D); assert.throws(() => C.ops.stopAction(d, { id: d.students[1].id, action: 'picked' }, A), /Aktif sefer|Yetki/);
+});
+t('yönetici girişi ve veliye yönetici telefonu sızmaz', () => {
+  const d = doc(); assert(d.vehicle.adminPhone);
+  assert.equal(PN.viewFor(d, 'parent', '05320000011').vehicle.adminPhone, undefined);
+  assert.equal(PN.viewFor(d, 'admin', '05320000099').students.length, 6);
+});
 console.log(n + ' test geçti');

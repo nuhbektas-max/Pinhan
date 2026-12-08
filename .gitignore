@@ -4,3 +4,8 @@ server/*.db
 server/.secret
 __pycache__/
 android-additions/google-services.json
+keystore/
+keystore.properties
+dist/
+*.jks
+*.keystore

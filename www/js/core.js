@@ -29,6 +29,8 @@ window.PN = window.PN || {};
     return { vehicle: JSON.parse(JSON.stringify(vehicle)), students: students.map(newStudent), trip: null, live: null, events: [], seq: 0 };
   }
 
+  /** Yönetim yetkisi: şoför ve yönetici (sefer/GPS işlemleri yalnızca şoförde kalır). */
+  const canManage = (auth) => auth.role === 'driver' || auth.role === 'admin';
   const need = (cond, msg) => { if (!cond) throw new Error(msg); };
   const findStudent = (doc, id) => { const s = doc.students.find((x) => x.id === id); need(s, 'Öğrenci bulunamadı'); return s; };
 
@@ -105,7 +107,7 @@ window.PN = window.PN || {};
     },
     setAbsence(doc, a, auth) {
       const s = findStudent(doc, a.id);
-      need(auth.role === 'driver' || U().normPhone(s.parentPhone) === U().normPhone(auth.phone), 'Yetki yok');
+      need(canManage(auth) || U().normPhone(s.parentPhone) === U().normPhone(auth.phone), 'Yetki yok');
       s.absentMorning = !!a.morning; s.absentEvening = !!a.evening;
       const label = s.absentMorning && s.absentEvening ? 'bugün hiç binmeyecek' : s.absentMorning ? 'sabah binmeyecek' : s.absentEvening ? 'akşam binmeyecek' : 'servisi kullanacak';
       addEvent(doc, { type: 'absence', studentId: s.id, message: `${s.name} ${label}.` });
@@ -117,13 +119,13 @@ window.PN = window.PN || {};
       addEvent(doc, { type: 'locreq', studentId: s.id, message: `${s.name} için yeni ev konumu onay bekliyor.` });
     },
     resolveLocation(doc, a, auth) {
-      need(auth.role === 'driver', 'Yetki yok');
+      need(canManage(auth), 'Yetki yok');
       const s = findStudent(doc, a.id);
       if (a.approve && s.pendingLoc) { s.lat = s.pendingLoc.lat; s.lng = s.pendingLoc.lng; s.address = a.address || s.address; }
       s.pendingLoc = null;
     },
     upsertStudent(doc, a, auth) {
-      need(auth.role === 'driver', 'Yetki yok');
+      need(canManage(auth), 'Yetki yok');
       const p = Object.assign({}, a.student || {});
       delete p.photo; delete p.photoVer; delete p.hasPhoto; // fotoğrafı yalnızca veli yönetir
       need(p.name && p.name.trim(), 'Öğrenci adı gerekli');
@@ -140,17 +142,17 @@ window.PN = window.PN || {};
       s.photo = ph; s.photoVer = ph ? Date.now() : 0;
     },
     deleteStudent(doc, a, auth) {
-      need(auth.role === 'driver', 'Yetki yok');
+      need(canManage(auth), 'Yetki yok');
       doc.students = doc.students.filter((s) => s.id !== a.id);
     },
     importStudents(doc, a, auth) {
-      need(auth.role === 'driver', 'Yetki yok');
+      need(canManage(auth), 'Yetki yok');
       const list = (a.students || []).filter((s) => s && s.name);
       if (a.replace) doc.students = [];
       list.forEach((s) => doc.students.push(newStudent(Object.assign({}, s, { photo: '', photoVer: 0, hasPhoto: undefined, id: undefined, stopState: 'waiting', notified: false }))));
     },
     setSettings(doc, a, auth) {
-      need(auth.role === 'driver', 'Yetki yok');
+      need(canManage(auth), 'Yetki yok');
       const v = doc.vehicle;
       if (a.geofenceM) v.geofenceM = +a.geofenceM;
       if (a.speedLimit) v.speedLimit = +a.speedLimit;

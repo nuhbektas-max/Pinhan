@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS vehicles (            -- Araçlar
   plate         TEXT NOT NULL,
   driver_name   TEXT NOT NULL,
   driver_phone  TEXT NOT NULL,                   -- normalize: son 10 hane
+  admin_name    TEXT NOT NULL DEFAULT '',        -- yönetici (okul/servis firması) — izleme ve öğrenci yönetimi
+  admin_phone   TEXT NOT NULL DEFAULT '',
   school_name   TEXT NOT NULL,
   school_lat    REAL NOT NULL,
   school_lng    REAL NOT NULL,
@@ -75,7 +77,7 @@ CREATE TABLE IF NOT EXISTS push_tokens (         -- FCM cihaz kayıtları (şof�
   token       TEXT PRIMARY KEY,
   vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
   phone       TEXT NOT NULL,
-  role        TEXT NOT NULL CHECK (role IN ('driver','parent')),
+  role        TEXT NOT NULL,                     -- driver | admin | parent
   updated     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_push_vehicle ON push_tokens(vehicle_id, role);
