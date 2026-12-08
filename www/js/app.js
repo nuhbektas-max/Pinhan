@@ -208,14 +208,17 @@
     },
     async startTrip(mode) {
       await this.batteryPrompt();
-      await this.op('startTrip', { mode });
-      this.routeKey = '';
-      if (!PN.Sim.active) {
-        try {
-          if (native()) { const LN = Capacitor.registerPlugin('LocalNotifications'); LN.requestPermissions().catch(() => {}); }
-          await PN.Broadcaster.start((f) => this.onFix(f));
-        } catch (e) { UI.toast(e.message, 'err'); }
-      }
+      this.noResume = true; // bu akış paylaşımı kendisi başlatır
+      try {
+        await this.op('startTrip', { mode });
+        this.routeKey = '';
+        if (!PN.Sim.active) {
+          try {
+            if (native()) { const LN = Capacitor.registerPlugin('LocalNotifications'); LN.requestPermissions().catch(() => {}); }
+            await PN.Broadcaster.start((f) => this.onFix(f));
+          } catch (e) { UI.toast(e.message, 'err'); }
+        }
+      } finally { this.noResume = false; }
       UI.toast(MODE_TR[mode] + ' başladı. Konum paylaşılıyor.', 'ok');
     },
     confirmEnd() {
@@ -226,9 +229,19 @@
       });
     },
     async endTrip() {
-      PN.Sim.stop(); await PN.Broadcaster.stop();
-      await this.op('endTrip'); this.routeKey = ''; this.map.setRoute(null); this.map.setVehicle(null);
-      UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
+      this.noResume = true; // sunucu seferi kapatana dek konum paylaşımı yeniden başlamasın
+      try {
+        PN.Sim.stop(); await PN.Broadcaster.stop();
+        await this.op('endTrip'); this.routeKey = ''; this.map.setRoute(null); this.map.setVehicle(null);
+        UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
+      } finally { this.noResume = false; }
+    },
+    /** Uygulama sefer sürerken kapanıp açıldıysa (çökme, yeniden başlatma) konum paylaşımını yeniden başlatır. */
+    resumeBroadcast(doc) {
+      if (!doc.trip || App.sess.role !== 'driver' || PN.Broadcaster.active || PN.Sim.active || this.noResume || this._resuming) return;
+      this._resuming = true;
+      PN.Broadcaster.start((f) => this.onFix(f)).then(() => UI.toast('Sefer sürüyor: konum paylaşımı yeniden başladı.', 'ok'))
+        .catch((e) => UI.toast(e.message, 'err')).finally(() => { this._resuming = false; });
     },
     onFix(f) {
       this.lastFix = f; this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
@@ -256,8 +269,11 @@
     async toggleSim() {
       if (PN.Sim.active) { PN.Sim.stop(); $('dSim').textContent = '🧪 Sanal Araç'; UI.toast('Sanal araç durduruldu'); return; }
       let doc = App.doc;
-      if (!doc.trip) { await PN.Broadcaster.stop(); await this.op('startTrip', { mode: 'morning' }); doc = await B.state(App.sess); App.doc = doc; }
-      await this.computeRoute(true);
+      this.noResume = true; // sanal araç hazırlanırken gerçek GPS devreye girmesin
+      try {
+        if (!doc.trip) { await PN.Broadcaster.stop(); await this.op('startTrip', { mode: 'morning' }); doc = await B.state(App.sess); App.doc = doc; }
+        await this.computeRoute(true);
+      } finally { this.noResume = false; }
       const doc2 = App.doc, mode = doc2.trip.mode, school = doc2.vehicle.school;
       const stopsOrdered = (doc2.trip.order || []).map((id) => doc2.students.find((s) => s.id === id)).filter(Boolean);
       const path = this.routePath.length > 1 ? this.routePath : [school, ...stopsOrdered];
@@ -301,7 +317,7 @@
       $('dStatus').classList.toggle('live', !!t);
       const mb = $('dMainBtn'); mb.textContent = t ? '⏹ Seferi Bitir' : '▶ Seferi Başlat'; mb.className = 'btn big ' + (t ? 'bad' : 'ok');
       if (!PN.Sim.active) $('dSim').textContent = '🧪 Sanal Araç';
-      if (t) this.computeRoute();
+      if (t) { this.computeRoute(); this.resumeBroadcast(doc); }
       this.handleEvents(doc);
       this.renderNext(doc); this.renderMap(doc);
       if (!this.studentsOpen) return; // modal açıkken yeniden çizilmez
