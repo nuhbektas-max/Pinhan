@@ -3,7 +3,7 @@ global.window = global; global.localStorage = { _d: {}, getItem(k) { return this
 const assert = require('assert');
 require('../www/js/util.js'); require('../www/js/mock-data.js'); require('../www/js/core.js');
 const { U } = PN, C = PN.Core, D = { role: 'driver' };
-const doc = () => C.makeDoc(PN.MOCK.vehicle, PN.MOCK.students);
+const doc = () => C.makeDoc(PN.MOCK.vehicle, PN.MOCK.demoStudents);
 let n = 0; const t = (name, fn) => { fn(); n++; console.log('✓', name); };
 
 t('polyline encode/decode gidiş-dönüş', () => {
@@ -52,6 +52,12 @@ t('biniş/iniş olayları ve akşam seferi başlangıç durumu', () => {
   assert(d.events.some((e) => e.type === 'dropped' && /okula/.test(e.message)));
   C.ops.endTrip(d, {}, D); C.ops.startTrip(d, { mode: 'evening' }, D);
   assert(d.students.every((x) => x.stopState === 'picked'));
+});
+t('tüm öğrenciler silinir; yabancı silemez', () => {
+  const d = doc();
+  assert.throws(() => C.ops.deleteAllStudents(d, {}, { role: 'parent', phone: '05320000011' }));
+  C.ops.deleteAllStudents(d, {}, D); assert.equal(d.students.length, 0);
+  assert.equal(C.makeDoc(PN.MOCK.vehicle, PN.MOCK.students).students.length, 0);
 });
 t('veli ev adresini doğrudan ayarlar; yabancı veli ayarlayamaz', () => {
   const d = doc(), s = d.students[0];

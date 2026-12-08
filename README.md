@@ -8,7 +8,7 @@ npm run web            # http://localhost:8080
 ```
 Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli** olarak girin; şoförde **🧪 Sanal Araç**'a basın — araç Ankara güzergâhında yürür, veli sekmesinde canlı hareket, hız/mesafe/ETA ve yaklaşma bildirimleri görünür. Veriler `localStorage`'da tutulur (`BACKEND: 'local'`).
 
-Demo hesapları (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`, Veliler `0532 000 00 11…16`.
+**Öğrenci listesi boş başlar** — şoför veya yönetici kendisi ekler (👥 Öğrenciler → ＋ Yeni; ayrıca "🗑 Tümünü Sil" vardır). Hesaplar (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`; veli girişi, o telefonla bir öğrenci eklenince çalışır. Örnek Ankara öğrencileri `www/js/mock-data.js` içindeki `demoStudents`'te durur (testler kullanır); sunucuda `SEED_DEMO=1` ile yüklenir.
 
 ## Harita (tamamen ücretsiz)
 Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OpenStreetMap karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Rota servisi yanıt vermezse en yakın komşu sıralaması kullanılır. Şoförün "Yol Tarifi" düğmesi cihazdaki harita uygulamasını açar (`geo:`).

@@ -154,6 +154,10 @@ window.PN = window.PN || {};
       need(canManage(auth), 'Yetki yok');
       doc.students = doc.students.filter((s) => s.id !== a.id);
     },
+    deleteAllStudents(doc, a, auth) {
+      need(canManage(auth), 'Yetki yok');
+      doc.students = []; if (doc.trip) doc.trip.order = [];
+    },
     importStudents(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');
       const list = (a.students || []).filter((s) => s && s.name);

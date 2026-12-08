@@ -442,6 +442,13 @@ def op_setPhoto(v, a, args):
     db().execute("UPDATE students SET photo=?, photo_ver=? WHERE id=?", (photo, now_ms() if photo else 0, s["id"]))
 
 
+def op_deleteAllStudents(v, a, args):
+    need(manage(a))
+    d = db()
+    d.execute("DELETE FROM students WHERE vehicle_id=?", (v["id"],))
+    d.execute("DELETE FROM parents WHERE vehicle_id=?", (v["id"],))
+
+
 def op_deleteStudent(v, a, args):
     need(manage(a))
     db().execute("DELETE FROM students WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"]))
@@ -543,8 +550,9 @@ def health():
     return jsonify(ok=True)
 
 
-def seed(path=None):
-    """Örnek Ankara verisi (www/js/mock-data.js ile aynı)."""
+def seed(path=None, demo=False):
+    """Boş servis kaydı (ANK-001). demo=True veya SEED_DEMO=1 → örnek Ankara öğrencileri de eklenir."""
+    demo = demo or os.environ.get("SEED_DEMO") == "1"
     con = sqlite3.connect(path or DB_PATH)
     con.row_factory = sqlite3.Row
     if con.execute("SELECT 1 FROM vehicles LIMIT 1").fetchone():
@@ -560,7 +568,7 @@ def seed(path=None):
         ("Defne Şahin", "2-B", "Emine Şahin", "5320000015", "Çukurambar, Çankaya", 39.9020, 32.8105),
         ("Can Öztürk", "3-A", "Murat Öztürk", "5320000016", "Balgat, Çankaya", 39.9068, 32.8290),
     ]
-    for n, c, pn, ph, ad, la, ln in students:
+    for n, c, pn, ph, ad, la, ln in (students if demo else []):
         pid = con.execute("INSERT INTO parents (vehicle_id, name, phone) VALUES (1,?,?)", (pn, ph)).lastrowid
         con.execute("INSERT INTO students (id, vehicle_id, parent_id, name, cls, school, address, lat, lng) VALUES (?,?,?,?,?,?,?,?,?)",
                     ("s" + secrets.token_hex(5), 1, pid, n, c, "Çankaya Atatürk İlkokulu", ad, la, ln))
