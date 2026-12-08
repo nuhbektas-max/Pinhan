@@ -11,7 +11,7 @@ import push  # noqa: E402
 class Api(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        srv.init_db(); srv.seed(); cls.c = srv.app.test_client()
+        srv.init_db(); srv.seed(demo=True); cls.c = srv.app.test_client()
 
     def login(self, phone, code="ank-001"):
         r = self.c.post("/api/login", json={"code": code, "phone": phone}); return r, r.get_json()
@@ -128,7 +128,7 @@ class Photos(unittest.TestCase):
 class Admin(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        srv.init_db(); srv.seed()
+        srv.init_db(); srv.seed(demo=True)
 
     def test_admin(self):
         c = srv.app.test_client()
@@ -154,6 +154,28 @@ class Admin(unittest.TestCase):
         self.assertTrue(any(s[0].startswith("ADMIN") and s[1] == "absence" for s in sent)); push.sender = push.send_fcm
         # diğer testler için temizlik
         op(at, "deleteStudent", id=sid); op(at, "setSettings", geofenceM=500); op(at, "unregisterPush", token="ADMIN" + "x" * 20)
+
+
+class SeedAndDeleteAll(unittest.TestCase):
+    def test_empty_seed(self):
+        import os, sqlite3, tempfile
+        path = os.path.join(tempfile.mkdtemp(), "t.db")
+        con = sqlite3.connect(path)
+        con.executescript(open(os.path.join(os.path.dirname(srv.__file__), "schema.sql"), encoding="utf-8").read()); con.close()
+        srv.seed(path)
+        con = sqlite3.connect(path)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM vehicles").fetchone()[0], 1)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM students").fetchone()[0], 0)
+        con.close()
+
+    def test_zz_delete_all(self):
+        c = srv.app.test_client()
+        dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+        pt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000013"}).get_json()["token"]
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        self.assertEqual(op(pt, "deleteAllStudents").status_code, 403)
+        self.assertEqual(op(dt, "deleteAllStudents").status_code, 200)
+        self.assertEqual(c.get("/api/state", query_string={"token": dt}).get_json()["students"], [])
 
 
 if __name__ == "__main__":

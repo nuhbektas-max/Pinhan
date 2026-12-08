@@ -1,5 +1,5 @@
 /* Örnek (mock) Ankara güzergâhı — yerel test / simülasyon modu için.
-   Servis kodu: ANK-001 | Şoför: 0532 000 00 01 | Yönetici: 0532 000 00 99 | Veliler: 0532 000 00 11 ... 16 */
+   Servis kodu: ANK-001 | Şoför: 0532 000 00 01 | Yönetici: 0532 000 00 99 | Örnek veliler (yalnız demoStudents): 0532 000 00 11 ... 16 */
 window.PN = window.PN || {};
 PN.MOCK = {
   vehicle: {
@@ -8,7 +8,9 @@ PN.MOCK = {
     school: { name: 'Çankaya Atatürk İlkokulu', lat: 39.9068, lng: 32.8541 },
     geofenceM: 500, speedLimit: 50,
   },
-  students: [
+  // Gerçek kullanımda öğrenciler boş başlar; şoför/yönetici kendisi ekler. Demo/test için aşağıdaki örnek liste kullanılabilir.
+  students: [],
+  demoStudents: [
     { name: 'Elif Demir', cls: '2-A', parentName: 'Ayşe Demir', parentPhone: '05320000011', address: 'Bahçelievler 7. Cd., Çankaya', lat: 39.9238, lng: 32.8187 },
     { name: 'Ahmet Kaya', cls: '3-B', parentName: 'Hasan Kaya', parentPhone: '05320000012', address: 'Emek Mah., Çankaya', lat: 39.9302, lng: 32.8236 },
     { name: 'Zeynep Çelik', cls: '1-C', parentName: 'Fatma Çelik', parentPhone: '05320000013', address: 'Kavaklıdere, Tunalı Hilmi Cd.', lat: 39.9045, lng: 32.8625 },

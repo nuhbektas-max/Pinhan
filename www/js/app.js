@@ -338,7 +338,7 @@
         const doc = App.doc, q = this.filter.toLowerCase();
         const list = doc.students.filter((s) => !q || (s.name + s.cls + s.parentName + s.address).toLowerCase().includes(q));
         const body = $('mBody'), keep = body.querySelector('#stSearch');
-        const html = `<div class="btnrow"><input id="stSearch" placeholder="Ara…" value="${U.esc(this.filter)}" style="flex:1"><button class="btn sm primary" data-a="new">＋ Yeni</button></div>` +
+        const html = `<div class="btnrow"><input id="stSearch" placeholder="Ara…" value="${U.esc(this.filter)}" style="flex:1"><button class="btn sm primary" data-a="new">＋ Yeni</button>${doc.students.length ? '<button class="btn sm bad" data-a="del-all">🗑 Tümünü Sil</button>' : ''}</div>` +
           list.map((s) => `<div class="card"><div class="top">${UI.avatar(s)}<div style="flex:1"><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)} · ${U.esc(s.school || doc.vehicle.school.name)}</small></div>
             <small>👪 ${U.esc(s.parentName)} · ${U.esc(s.parentPhone)}</small><br><small>${U.esc(s.address || 'Adres yok')}</small></div>
             <div>${C.hasLoc(s) ? '<span class="tag ok">📍 konumlu</span>' : '<span class="tag bad">konum yok</span>'}</div></div>
@@ -360,6 +360,7 @@
           switch (t.dataset.a) {
             case 'new': return this.studentForm();
             case 'edit': return this.studentForm(s);
+            case 'del-all': if (confirm('TÜM öğrenciler (' + App.doc.students.length + ') silinsin mi? Bu işlem geri alınamaz.') && confirm('Emin misiniz? Fotoğraflar ve veli kayıtları da silinir.')) { await this.op('deleteAllStudents', {}); UI.toast('Tüm öğrenciler silindi', 'ok'); } break;
             case 'del': if (confirm(s.name + ' silinsin mi?')) { await this.op('deleteStudent', { id }); } break;
             case 'abs-m': await this.op('setAbsence', { id, morning: !s.absentMorning, evening: s.absentEvening }); break;
             case 'abs-e': await this.op('setAbsence', { id, morning: s.absentMorning, evening: !s.absentEvening }); break;
