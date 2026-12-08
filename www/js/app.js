@@ -62,7 +62,7 @@
       if (onMount) onMount($('mBody'));
       return $('mBody');
     },
-    closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; },
+    closeModal() { if (UI.locked) return; $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; },
     show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); },
     initials(n) { return (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase(); },
     avatar(s) {
@@ -135,13 +135,31 @@
     Driver.teardown(); Admin.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Admin.map, $('dMe')); stopMe(Parent.map, $('pMe'));
     PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login'); if (remote() && pending()) pollReq();
   }
+  /** Onaylanmamış kullanıcıya kapatılamaz KVKK/sorumluluk ekranı; "Reddet" çıkış yapar. */
+  let gateOpen = false;
+  function legalGate(ver) {
+    if (gateOpen) return; gateOpen = true;
+    UI.modal('KVKK ve Sorumluluk Beyanı', PN.Legal.html() + `<label class="chk"><input type="checkbox" id="lgOk"> <span>Aydınlatma metnini okudum; çocuğuma/bana ait verilerin ve konumun işlenmesine <b>açık rıza veriyorum</b> ve sorumluluk beyanını kabul ediyorum.</span></label>
+      <button class="btn ok big" id="lgYes" disabled>✅ Onaylıyorum</button><button class="btn sm" id="lgNo">Reddet ve çık</button>`, (b) => {
+      $('mClose').hidden = true; UI.locked = true;
+      const done = () => { gateOpen = false; UI.locked = false; $('mClose').hidden = false; };
+      b.querySelector('#lgOk').onchange = (e) => { b.querySelector('#lgYes').disabled = !e.target.checked; };
+      b.querySelector('#lgYes').onclick = async () => {
+        try { await B.op(App.sess, 'acceptLegal', { ver, accept: true }); done(); UI.closeModal(); UI.toast('Onayınız kaydedildi', 'ok'); const d = await B.state(App.sess); App.doc = d; ({ driver: Driver, admin: Admin, parent: Parent }[App.sess.role]).render(d); }
+        catch (e) { UI.toast(e.message, 'err'); }
+      };
+      b.querySelector('#lgNo').onclick = () => { done(); logout(); };
+    });
+  }
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
     const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
     UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
     App.unsub = B.subscribe(sess, (doc, err) => {
       if (err) { if (/bulunamad|kayıtlı|kaldırıldı|geçersiz/i.test(err.message)) return logout(); return; }
-      App.doc = doc; M.render(doc);
+      App.doc = doc;
+      if (doc.legal && !doc.legal.accepted) return legalGate(doc.legal.ver); // onaydan önce veri gelmez, ekran kilitli
+      M.render(doc);
     });
   }
   /* Giriş ekranı: 'login' (telefon + davet kodu) | 'req' (erişim iste) | 'admin' (kullanıcı adı/şifre) */
@@ -152,6 +170,7 @@
     view = v;
     $('adminFields').hidden = v !== 'admin'; $('phoneRow').hidden = v === 'admin';
     $('inviteRow').hidden = v !== 'login' || !remote(); $('reqFields').hidden = v !== 'req';
+    $('rqLegalRow').hidden = v !== 'req';
     $('btnLogin').textContent = v === 'req' ? 'Talebi Gönder' : 'Giriş Yap';
     $('btnReq').hidden = !remote() || v === 'admin' || !!PN.ROLE; $('btnReq').textContent = v === 'req' ? '← Girişe dön' : '📝 Erişim iste (yeni kullanıcı)';
     $('btnMode').textContent = v === 'admin' ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
@@ -174,6 +193,7 @@
   }
   async function doRequest() {
     $('loginErr').textContent = '';
+    if (!$('rqLegal').checked) { $('loginErr').textContent = 'Devam etmek için KVKK aydınlatma metni ve sorumluluk beyanını onaylayın.'; return; }
     try {
       const phone = $('inPhone').value, code = $('inCode').value.trim().toUpperCase();
       const r = await B.requestAccess(code, phone, $('rqName').value, $('rqRole').value);
@@ -184,6 +204,8 @@
   setView(view);
   if (remote() && pending()) { const r = pending(); $('inCode').value = r.code; $('inPhone').value = r.phone; pollReq(); }
   if (PN.LOCAL) { const d = $('demoBox'); if (d) d.hidden = true; } // gerçek kimlik bilgileri varsa demo hesapları gizli
+  const showLegal = (e) => { e.preventDefault(); UI.modal('KVKK ve Sorumluluk Beyanı', PN.Legal.html()); };
+  $('legalLink').onclick = showLegal; $('rqLegalLink').onclick = showLegal;
   $('btnMode').onclick = () => setView(view === 'admin' ? 'login' : 'admin');
   $('btnReq').onclick = () => setView(view === 'req' ? 'login' : 'req');
   $('btnLogin').onclick = () => (view === 'admin' ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value })
@@ -426,7 +448,10 @@
       const mb = $('dMainBtn'); mb.textContent = t ? '⏹ Seferi Bitir' : '▶ Seferi Başlat'; mb.className = 'btn big ' + (t ? 'bad' : 'ok');
       if (!PN.Sim.active) $('dSim').textContent = '🧪 Sanal Araç';
       if (t) { this.computeRoute(); this.resumeBroadcast(doc); }
-      if (App.sess.role === 'driver') this.watchdog();
+      if (App.sess.role === 'driver') {
+        this.watchdog();
+        if (B.name === 'remote' && !this._askedInfo && !localStorage.getItem('pinhan.drvinfo.' + App.sess.phone)) { this._askedInfo = true; this.driverInfoModal(true); } // ilk girişte bilgi iste
+      }
       this.handleEvents(doc);
       this.renderNext(doc); this.renderMap(doc);
       if (!this.studentsOpen) return; // modal açıkken yeniden çizilmez
@@ -620,6 +645,22 @@
       UI.modal('Kullanıcılar', '', draw);
     },
 
+    /** Şoför adı, telefonu ve plaka: tüm veliler görür. first=true → ilk girişte otomatik açılır. */
+    driverInfoModal(first) {
+      const v = App.doc.vehicle;
+      UI.modal('Şoför bilgilerim', `<small>${first ? 'Hoş geldiniz! ' : ''}Adınız, telefonunuz ve plaka <b>tüm velilere</b> görünür; veliler sizi buradan arar.</small>
+        <label>Ad soyad<input id="diName" value="${U.esc(v.driverName || '')}" placeholder="Ad Soyad"></label>
+        <label>Telefon<input id="diPhone" type="tel" inputmode="tel" value="${U.esc(v.driverPhone || '')}" placeholder="05xx xxx xx xx"></label>
+        <label>Araç plakası<input id="diPlate" value="${U.esc(v.plate || '')}" placeholder="34 ABC 123" autocapitalize="characters"></label>
+        <button class="btn ok big" id="diSave">💾 Kaydet</button>`, (b) => {
+        b.querySelector('#diSave').onclick = async () => {
+          try {
+            await this.op('setDriverInfo', { name: b.querySelector('#diName').value, phone: b.querySelector('#diPhone').value, plate: b.querySelector('#diPlate').value });
+            localStorage.setItem('pinhan.drvinfo.' + App.sess.phone, '1'); UI.closeModal(); UI.toast('Bilgileriniz kaydedildi; veliler görebilir', 'ok');
+          } catch (e) { /* this.op uyardı */ }
+        };
+      });
+    },
     /* --- ayarlar / yedek --- */
     settingsModal() {
       const doc = App.doc, v = doc.vehicle, opt = (arr, cur, fmt) => arr.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${fmt(x)}</option>`).join('');
@@ -636,6 +677,7 @@
         ${App.sess.role === 'driver' ? '<label><input type="checkbox" id="sAlarm" style="width:auto"> 🔔 Konum/internet kesilince sesli uyarı ver</label>' : ''}
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
         ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
+        <button class="btn" id="sDrv">👤 Şoför bilgileri (velilere görünür)</button>
         ${App.sess.role === 'admin' && B.name === 'remote' ? '<button class="btn" id="sUsers">👥 Kullanıcılar ve erişim talepleri' + ((doc.accessRequests || []).length ? ' (' + doc.accessRequests.length + ' bekliyor)' : '') + '</button>' : ''}
         ${B.name === 'local' ? '<button class="btn" id="sReset">♻ Demo verisini sıfırla</button>' : ''}
         <button class="btn bad" id="sOut">Çıkış Yap</button>`, (b) => {
@@ -665,6 +707,7 @@
         };
         const al = b.querySelector('#sAlarm'); if (al) { al.checked = localStorage.getItem('pinhan.alarm.off') !== '1'; al.onchange = () => { if (al.checked) { localStorage.removeItem('pinhan.alarm.off'); UI.alarm('Sesli uyarı açık.'); } else localStorage.setItem('pinhan.alarm.off', '1'); }; }
         const bat = b.querySelector('#sBat'); if (bat) bat.onclick = () => { localStorage.removeItem('pinhan.battery.ok'); UI.closeModal(); this.batteryPrompt(); };
+        b.querySelector('#sDrv').onclick = () => this.driverInfoModal(false);
         const us = b.querySelector('#sUsers'); if (us) us.onclick = () => this.usersModal();
         const rs = b.querySelector('#sReset'); if (rs) rs.onclick = () => { if (confirm('Tüm demo verisi sıfırlansın mı?')) { PN.LocalBackend.reset(); logout(); } };
         b.querySelector('#sOut').onclick = logout;
@@ -735,7 +778,7 @@
     render(doc) {
       const kids = this.kids(doc);
       $('pSheet').classList.toggle('empty', !kids.length);
-      this.renderRequests(doc);
+      this.renderRequests(doc); this.renderDriver(doc);
       if (!kids.length) { this.map.setVehicle(null); this.map.setStops([]); this.map.setSchool(doc.vehicle.school); if (!this._fitE) { this._fitE = true; this.map.fit([doc.vehicle.school]); } return; }
       if (!this.kid || !kids.find((k) => k.id === this.kid)) this.kid = kids[0].id;
       const kid = kids.find((k) => k.id === this.kid), t = doc.trip, live = doc.live;
@@ -771,6 +814,12 @@
       this.handleEvents(doc);
     },
     /** Velinin bekleyen/reddedilen kayıtları ve "çocuk ekle" düğmesi (sheet üstünde ayrı blok). */
+    /** Şoför bilgisi: tüm velilere (çocuğu onaylanmamış olanlara da) açık. */
+    renderDriver(doc) {
+      const v = doc.vehicle, el = $('pDriver'); el.hidden = !(v.driverName || v.driverPhone);
+      el.innerHTML = `<div class="top"><div style="flex:1"><div class="nm">🚌 ${U.esc(v.plate || '')}</div><small>Şoför: <b>${U.esc(v.driverName || '—')}</b>${v.driverPhone ? ' · ' + U.esc(v.driverPhone) : ''}</small></div>
+        ${v.driverPhone ? `<a class="btn sm call" href="${U.telLink(v.driverPhone)}">📞 Ara</a>` : ''}</div>`;
+    },
     renderRequests(doc) {
       const el = $('pReq'), rq = doc.requests || [];
       el.innerHTML = rq.map((q) => `<div class="card"><div class="top"><div style="flex:1"><div class="nm">🧒 ${U.esc(q.name)} <small>${U.esc(q.cls)}</small></div><small>${U.esc(q.address || '')}</small></div>

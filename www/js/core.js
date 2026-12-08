@@ -204,6 +204,12 @@ window.PN = window.PN || {};
       if (a.replace) doc.students = [];
       list.forEach((s) => doc.students.push(newStudent(Object.assign({}, s, { photo: '', photoVer: 0, hasPhoto: undefined, id: undefined, stopState: 'waiting', notified: false }))));
     },
+    setDriverInfo(doc, a, auth) {
+      need(canManage(auth), 'Yetki yok');
+      const name = String(a.name || '').trim().slice(0, 80), phone = U().normPhone(a.phone);
+      need(name, 'Şoför adını girin.'); need(phone.length >= 10, 'Geçerli bir telefon numarası girin.');
+      const v = doc.vehicle; v.driverName = name; v.driverPhone = phone; if (a.plate && String(a.plate).trim()) v.plate = String(a.plate).trim().slice(0, 20);
+    },
     setSettings(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');
       const v = doc.vehicle;

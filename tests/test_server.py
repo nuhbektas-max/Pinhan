@@ -31,6 +31,7 @@ class _Client(FlaskClient):
 
 
 srv.app.test_client_class = _Client
+srv.LEGAL_REQUIRED = False   # eski testler onay ekranından bağımsız; Legal sınıfı açar
 
 
 class Api(unittest.TestCase):
@@ -194,7 +195,7 @@ class Requests(unittest.TestCase):
         S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
         new = L("0532 999 88 77"); self.assertEqual(new["role"], "parent")
         pt, at, dt, other = new["token"], L("05320000099")["token"], L("05320000001")["token"], L("05320000011")["token"]
-        st = S(pt); self.assertEqual(st["students"], []); self.assertIsNone(st["live"]); self.assertEqual(st["vehicle"]["driverPhone"], "")
+        st = S(pt); self.assertEqual(st["students"], []); self.assertIsNone(st["live"]); self.assertTrue(st["vehicle"]["driverPhone"])  # şoför bilgisi tüm velilere açık
         self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A").status_code, 400)  # adres/konum yok
         self.assertEqual(op(at, "addChildRequest", name="X", address="a").status_code, 403)  # yalnızca veli
         self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A", address="Çankaya", lat=39.9, lng=32.8, parentName="Veli").status_code, 200)
@@ -358,6 +359,52 @@ class RouteMemory(unittest.TestCase):
         self.assertNotIn("savedOrder", S(pt))
         # tümünü sil → kayıt temizlenir
         op(dt, "deleteAllStudents"); self.assertEqual(S(dt)["savedOrder"], {})
+
+
+class DriverInfo(unittest.TestCase):
+    def test_driver_fills_info_parents_see(self):
+        srv.init_db(); srv.seed(demo=True)
+        c = srv.app.test_client()
+        dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+        newp = c.post("/api/login", json={"code": "ANK-001", "phone": "05329990000"}).get_json()["token"]  # öğrencisiz veli
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        self.assertEqual(op(dt, "setDriverInfo", name="", phone="05445245062").status_code, 400)
+        self.assertEqual(op(dt, "setDriverInfo", name="Kemal Usta", phone="123").status_code, 400)
+        self.assertEqual(op(newp, "setDriverInfo", name="X", phone="05445245062").status_code, 403)  # veli değiştiremez
+        self.assertEqual(op(dt, "setDriverInfo", name="Kemal Usta", phone="0544 524 50 62", plate="34 ABC 123").status_code, 200)
+        for t in (newp, c.post("/api/login", json={"code": "ANK-001", "phone": "05320000011"}).get_json()["token"], dt):
+            v = S(t)["vehicle"]; self.assertEqual((v["driverName"], v["driverPhone"], v["plate"]), ("Kemal Usta", "5445245062", "34 ABC 123"))
+        self.assertIsNone(S(newp)["live"])
+
+
+class Legal(unittest.TestCase):
+    def test_consent_gate(self):
+        srv.init_db(); srv.seed(demo=True); srv.LEGAL_REQUIRED = True
+        try:
+            c = srv.app.test_client()
+            dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+            S = lambda: c.get("/api/state", query_string={"token": dt}).get_json()
+            op = lambda o, **a: c.post("/api/op", json={"token": dt, "op": o, "args": a})
+            con = srv.sqlite3.connect(srv.DB_PATH); n = con.execute("SELECT COUNT(*) FROM students").fetchone()[0]; con.close()
+            st = S(); self.assertFalse(st["legal"]["accepted"]); self.assertEqual(st["students"], [])  # onaydan önce veri yok
+            self.assertEqual(op("startTrip", mode="morning").status_code, 403)
+            self.assertEqual(op("acceptLegal", ver="0", accept=True).status_code, 400)
+            self.assertEqual(op("acceptLegal", ver=srv.LEGAL_VERSION, accept=False).status_code, 400)
+            self.assertEqual(op("acceptLegal", ver=srv.LEGAL_VERSION, accept=True).status_code, 200)
+            st = S(); self.assertTrue(st["legal"]["accepted"]); self.assertEqual(len(st["students"]), n)
+            self.assertEqual(op("startTrip", mode="morning").status_code, 200)
+            # erişim talebi onaysız reddedilir, onayla kaydedilir
+            r = c.post("/api/request", json={"code": "ANK-001", "phone": "05331112233", "role": "parent", "name": "Ali"})
+            self.assertEqual(r.status_code, 400)
+            r = c.post("/api/request", json={"code": "ANK-001", "phone": "05331112233", "role": "parent", "name": "Ali", "consent": True, "legalVer": srv.LEGAL_VERSION})
+            self.assertEqual(r.status_code, 200)
+            con = srv.sqlite3.connect(srv.DB_PATH)
+            self.assertTrue(con.execute("SELECT 1 FROM consents WHERE who='5331112233'").fetchone()); con.close()
+            srv.LEGAL_VERSION, old = "2", srv.LEGAL_VERSION  # metin sürümü değişince yeniden onay
+            self.assertFalse(S()["legal"]["accepted"]); srv.LEGAL_VERSION = old
+        finally:
+            srv.LEGAL_REQUIRED = False
 
 
 class SeedAndDeleteAll(unittest.TestCase):

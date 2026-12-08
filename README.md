@@ -74,6 +74,7 @@ Herkes aynı uygulamayı kurar; **rolü yönetici belirler** (sunucu modunda):
 - **Yönetici** kullanıcı adı + şifreyle girer. Kullanıcıları ⚙ Ayarlar → "👥 Kullanıcılar ve erişim talepleri" ekranından yönetir.
 - **Şoför / veli** girişte **"📝 Erişim iste"** der (servis kodu, ad, telefon, görev). Yönetici talebi görür, görevi (şoför/veli) seçip **onaylar** veya sebep yazarak reddeder; onaylanınca uygulama kendiliğinden açılır (cihazdaki gizli anahtar giriş kodu olur). Yönetici isterse kişiyi kendisi tanımlayıp 6 haneli davet kodu da verebilir.
 - Tanımsız/onaysız kimse giremez; yönetici kaydı silince kişinin oturumu hemen kapanır.
+- **Şoför bilgileri:** Şoför ilk girişte ad, telefon ve plakasını girer (sonradan ⚙ Ayarlar → Şoför bilgileri). Bu bilgi **tüm velilere** (çocuğu henüz onaylanmamış olanlara da) görünür, "📞 Ara" ile aranır; canlı konum yalnız çocuğu onaylı velilere gider.
 - **Rota sırası (şoför):** Sefer bitince gerçek sıra kaydedilir (sabah: öğrencinin alındığı sıra, akşam: teslim sırası; aracın o andaki konumuyla). Sonraki sefer **önceki sırayla** başlar, yeni öğrenciler sona eklenir. 📋 Rota ekranından istenirse **"Araca en yakından başla"** seçilir: araç konumuna en yakın öğrenciden başlanır, kalanı en kısa yola göre sıralanır, sabah okul son durak olur. Rota ekranı okula kadar tüm durakları mesafe/süre ve **yol tarifi** düğmeleriyle listeler. Çoklu duraklı tek harita bağlantısı ücretsiz OSM ile mümkün olmadığından yol tarifi durak durak açılır.
 - Role göre ekran: şoför → sefer/GPS/rota/durak; veli → canlı takip, "binmeyecek", çocuk ve ev adresi ekleme (onay yönetici/şoförde); yönetici → izleme, onaylar, öğrenci CRUD, ayarlar (GPS yayını/sefer yok). Sunucu, rol dışı işlemleri reddeder.
 
@@ -121,3 +122,10 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 - Davet kodu 6 haneli; kilit mekanizması vardır. İsterseniz SMS OTP eklenebilir. Sunucuyu HTTPS arkasında çalıştırın.
 - APK'lar derlenip imzalandı ancak **gerçek bir cihazda/emülatörde denenmedi**; web arayüzü ve sunucu test edildi (`npm test`: 17 JS testi, `python3 -m unittest tests.test_server`: 4 test, tarayıcı duman testi). OSM sunucularına bu geliştirme ortamından erişilemediği için gerçek karo/rota/adres çağrıları testlerde sahte yanıtla denendi.
 - Eski `proposeLocation`/`resolveLocation` (konum önerisi + onay) arka uçta durur ama veli arayüzü artık `setHome` kullanır.
+
+## KVKK / sorumluluk beyanı
+
+- Metinler `www/js/legal.js` içindedir (aydınlatma, açık rıza, sorumluluk reddi). **Genel şablondur**: yayınlamadan önce `[SERVİS İŞLETMECİSİ ÜNVANI, ADRES, İLETİŞİM]` alanını doldurun ve hukuk danışmanına gösterin.
+- Herkes (yönetici, şoför, veli) ilk girişte kapatılamaz bir ekranda onaylar; "Reddet" çıkış yapar. Erişim talebinde onay kutusu zorunludur.
+- Sunucu onayı `consents` tablosunda (kim, sürüm, zaman, IP) tutar. Onaylanmamış oturuma kişisel veri **gönderilmez** ve işlem yapılamaz (403).
+- Metin değişince `legal.js` `VER` ile `server/app.py` `LEGAL_VERSION` birlikte artırılır → herkesten yeniden onay istenir.

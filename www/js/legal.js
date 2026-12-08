@@ -1,0 +1,17 @@
+/* KVKK aydınlatma metni, açık rıza ve sorumluluk beyanı.
+   NOT: Genel şablondur; yayına almadan önce hukuk danışmanınıza gösterin, [KÖŞELİ] alanları doldurun.
+   Metin değiştirilince VER'i artırın (sunucuda LEGAL_VERSION ile aynı olmalı) → herkesten yeniden onay istenir. */
+(function () {
+  const VER = '1';
+  const SECTIONS = [
+    ['1. Veri sorumlusu', 'Bu uygulama ("Okul Servisi") üzerinden işlenen kişisel veriler bakımından veri sorumlusu, servisi işleten kurum/kişidir: <b>[SERVİS İŞLETMECİSİ ÜNVANI, ADRES, İLETİŞİM]</b>. Uygulama yalnızca bir araçtır; başvurular için bu iletişim bilgisi kullanılır.'],
+    ['2. İşlenen veriler', 'Veli ve şoförün ad-soyadı, telefon numarası; öğrencinin adı, sınıfı, ev adresi ve konumu, (varsa) fotoğrafı; servis aracının sefer sırasındaki canlı konumu, hızı ve duraklara varış/alınış/bırakılış kayıtları; şoförün plakası ve iletişim bilgisi; cihaz bildirim anahtarı.'],
+    ['3. Amaç ve hukuki sebep', 'Veriler yalnızca servis taşımacılığının yürütülmesi, öğrencinin güvenli alınıp bırakılması, velilere yaklaşma/varış bildirimi gönderilmesi ve güzergâh planlanması amaçlarıyla işlenir. Hukuki sebepler: sözleşmenin ifası, meşru menfaat ve — çocuğa ait veriler ile konum verisi için — <b>açık rıza</b> (6698 sayılı KVKK m.5, m.6).'],
+    ['4. Aktarım ve saklama', 'Veriler yurt dışına aktarılmaz; yalnızca servis işleticisinin sunucusunda tutulur ve sadece yetkili kişilere gösterilir: veli yalnızca kendi çocuğunu ve aracın canlı konumunu görür; şoför kendi servisinin listesini görür. Harici hizmetler: harita/adres arama için OpenStreetMap, OSRM ve Nominatim (adres sorguları bu hizmetlere iletilir). Veriler hizmet süresince ve kayıt silinene kadar saklanır; yönetici kaydı sildiğinde ilgili kişisel veriler silinir.'],
+    ['5. Haklarınız (KVKK m.11)', 'Verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltme, silme/yok etme, işlemenin sınırlandırılmasını ve itirazı isteme, zarar halinde tazminat talep etme haklarına sahipsiniz. Başvuru: yukarıdaki iletişim bilgisi. Şikâyet: Kişisel Verileri Koruma Kurumu.'],
+    ['6. Açık rıza', 'Veli iseniz: reşit olmayan çocuğunuzun ad, sınıf, adres ve konum bilgilerinin yukarıdaki amaçlarla işlenmesine, kendi telefon/adres bilginizin kaydedilmesine, aracın canlı konumunun cep telefonunuzda gösterilmesine <b>açık rıza verirsiniz</b>. Şoför iseniz: sefer sırasında cihazınızın konumunun (ekran kapalıyken de) sunucuya aktarılmasına ve adınız/telefonunuzun tüm velilere gösterilmesine <b>açık rıza verirsiniz</b>. Rızanızı yöneticiye başvurarak her zaman geri alabilirsiniz (hesabınız kapatılır).'],
+    ['7. Sorumluluk reddi', 'Uygulama "olduğu gibi" sunulur. Konum, varış süresi ve bildirimler GPS, internet ve telefon pilini/ayarlarını bağlı olduğundan <b>gecikebilir, hatalı olabilir veya kesilebilir</b>; kesintisiz ve hatasız çalışacağı garanti edilmez. Uygulama bilgi amaçlıdır; öğrencinin gözetimi, güvenliği ve taşınması sorumluluğu servis işleticisi ve şoföre aittir, uygulamaya güvenilerek alınmayan önlemlerden doğan zararlardan geliştirici sorumlu tutulamaz. Acil durumlarda 112 aranmalıdır. Şoför, trafik kurallarına uymakla ve sürüş sırasında telefonu kullanmamakla yükümlüdür. Kullanıcılar hesaplarını/davet kodlarını başkalarıyla paylaşmamayı ve başkalarının verisini (çocuk dahil) yetkisiz girmemeyi kabul eder.'],
+  ];
+  const html = () => '<div class="legal">' + SECTIONS.map((s) => '<h4>' + s[0] + '</h4><p>' + s[1] + '</p>').join('') + '<small>Sürüm ' + VER + '</small></div>';
+  PN.Legal = { VER, SECTIONS, html };
+})();

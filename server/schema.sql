@@ -131,3 +131,12 @@ CREATE TABLE IF NOT EXISTS route_memory (         -- Son tamamlanan seferdeki ö
   ts INTEGER NOT NULL,
   PRIMARY KEY (vehicle_id, mode)
 );
+
+CREATE TABLE IF NOT EXISTS consents (              -- KVKK aydınlatma / açık rıza / sorumluluk beyanı onay kaydı (kim, hangi sürüm, ne zaman)
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  who TEXT NOT NULL,                               -- telefon (10 hane) veya 'admin'
+  ver TEXT NOT NULL,
+  ts INTEGER NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (vehicle_id, who)
+);
