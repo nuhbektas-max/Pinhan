@@ -323,9 +323,11 @@
     },
     navigate(p) { UI.openExternal(native() ? `geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}` : `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B${p.lat}%2C${p.lng}`); },
     handleEvents(doc) {
+      const pend = (doc.requests || []).filter((q) => q.status === 'pending').length;
+      $('dStudents').textContent = '👥 Öğrenciler' + (pend ? ' (' + pend + ' onay bekliyor)' : '');
       const key = 'pinhan.dseen.' + App.sess.code, seen = +localStorage.getItem(key) || (doc.events.length ? doc.events[doc.events.length - 1].id : 0);
-      const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed'].includes(e.type));
-      fresh.forEach((e) => UI.notify(e.type === 'speed' ? '⚠️ Hız uyarısı' : e.type === 'absence' ? '🚫 Servis değişikliği' : '📍 Konum isteği', e.message));
+      const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed', 'childreq'].includes(e.type));
+      fresh.forEach((e) => UI.notify(e.type === 'speed' ? '⚠️ Hız uyarısı' : e.type === 'absence' ? '🚫 Servis değişikliği' : e.type === 'childreq' ? '🧒 Yeni öğrenci kaydı' : '📍 Konum isteği', e.message));
       if (doc.events.length) localStorage.setItem(key, doc.events[doc.events.length - 1].id);
       if (fresh.some((e) => e.type === 'locreq') && !this.studentsOpen) { /* kart üzerinde de görünür */ }
     },
@@ -339,6 +341,11 @@
         const list = doc.students.filter((s) => !q || (s.name + s.cls + s.parentName + s.address).toLowerCase().includes(q));
         const body = $('mBody'), keep = body.querySelector('#stSearch');
         const html = `<div class="btnrow"><input id="stSearch" placeholder="Ara…" value="${U.esc(this.filter)}" style="flex:1"><button class="btn sm primary" data-a="new">＋ Yeni</button>${doc.students.length ? '<button class="btn sm bad" data-a="del-all">🗑 Tümünü Sil</button>' : ''}</div>` +
+          (doc.requests || []).filter((q) => q.status === 'pending').map((q) => `<div class="card rq"><div class="top"><div style="flex:1"><div class="nm">🧒 ${U.esc(q.name)} <small>${U.esc(q.cls)} · ${U.esc(q.school || '')}</small></div>
+            <small>👪 ${U.esc(q.parentName || '—')} · ${U.esc(q.parentPhone)}</small><br><small>${U.esc(q.address || 'Adres yok')}</small></div>
+            <div>${typeof q.lat === 'number' ? '<span class="tag ok">📍 konumlu</span>' : '<span class="tag bad">konum yok</span>'}</div></div>
+            <div class="notice show">Veli ekledi — onayınızı bekliyor.</div>
+            <div class="btnrow"><button class="btn sm ok" data-a="rq-ok" data-id="${q.id}">✅ Onayla</button><button class="btn sm bad" data-a="rq-no" data-id="${q.id}">✖ Reddet</button></div></div>`).join('') +
           list.map((s) => `<div class="card"><div class="top">${UI.avatar(s)}<div style="flex:1"><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)} · ${U.esc(s.school || doc.vehicle.school.name)}</small></div>
             <small>👪 ${U.esc(s.parentName)} · ${U.esc(s.parentPhone)}</small><br><small>${U.esc(s.address || 'Adres yok')}</small></div>
             <div>${C.hasLoc(s) ? '<span class="tag ok">📍 konumlu</span>' : '<span class="tag bad">konum yok</span>'}</div></div>
@@ -360,6 +367,8 @@
           switch (t.dataset.a) {
             case 'new': return this.studentForm();
             case 'edit': return this.studentForm(s);
+            case 'rq-ok': await this.op('resolveRequest', { id, approve: true }); UI.toast('Öğrenci onaylandı', 'ok'); break;
+            case 'rq-no': { const why = prompt('Ret nedeni (veliye gösterilir):', 'Adres eksik/hatalı'); if (why === null) break; await this.op('resolveRequest', { id, approve: false, reason: why }); UI.toast('Kayıt reddedildi'); break; }
             case 'del-all': if (confirm('TÜM öğrenciler (' + App.doc.students.length + ') silinsin mi? Bu işlem geri alınamaz.') && confirm('Emin misiniz? Fotoğraflar ve veli kayıtları da silinir.')) { await this.op('deleteAllStudents', {}); UI.toast('Tüm öğrenciler silindi', 'ok'); } break;
             case 'del': if (confirm(s.name + ' silinsin mi?')) { await this.op('deleteStudent', { id }); } break;
             case 'abs-m': await this.op('setAbsence', { id, morning: !s.absentMorning, evening: s.absentEvening }); break;
@@ -508,10 +517,14 @@
       $('pMyLoc').onclick = () => this.homeModal();
       $('pLog').onclick = () => this.logModal();
       $('pPhoto').onclick = () => this.photoModal();
+      $('pAdd').onclick = () => this.childModal();
     },
     kids(doc) { return doc.students; },
     render(doc) {
-      const kids = this.kids(doc); if (!kids.length) return;
+      const kids = this.kids(doc);
+      $('pSheet').classList.toggle('empty', !kids.length);
+      this.renderRequests(doc);
+      if (!kids.length) { this.map.setVehicle(null); this.map.setStops([]); this.map.setSchool(doc.vehicle.school); if (!this._fitE) { this._fitE = true; this.map.fit([doc.vehicle.school]); } return; }
       if (!this.kid || !kids.find((k) => k.id === this.kid)) this.kid = kids[0].id;
       const kid = kids.find((k) => k.id === this.kid), t = doc.trip, live = doc.live;
       // çocuk seçici
@@ -545,10 +558,56 @@
       $('pAbsent').textContent = abs ? '↩ İzni Düzenle' : '🚫 Bugün Binmeyecek';
       this.handleEvents(doc);
     },
+    /** Velinin bekleyen/reddedilen kayıtları ve "çocuk ekle" düğmesi (sheet üstünde ayrı blok). */
+    renderRequests(doc) {
+      const el = $('pReq'), rq = doc.requests || [];
+      el.innerHTML = rq.map((q) => `<div class="card"><div class="top"><div style="flex:1"><div class="nm">🧒 ${U.esc(q.name)} <small>${U.esc(q.cls)}</small></div><small>${U.esc(q.address || '')}</small></div>
+        <span class="tag ${q.status === 'rejected' ? 'bad' : 'ok'}">${q.status === 'rejected' ? 'Reddedildi' : '⏳ Onay bekliyor'}</span></div>
+        ${q.status === 'rejected' ? `<div class="notice show">Ret nedeni: ${U.esc(q.reason || '—')}</div>` : ''}
+        <div class="btnrow">${q.status === 'rejected' ? `<button class="btn sm primary" data-a="rq-edit" data-id="${q.id}">✏️ Düzelt ve Gönder</button>` : ''}<button class="btn sm bad" data-a="rq-del" data-id="${q.id}">🗑 İptal</button></div></div>`).join('');
+      el.onclick = (e) => {
+        const b = e.target.closest('[data-a]'); if (!b) return; const q = rq.find((x) => x.id === b.dataset.id); if (!q) return;
+        if (b.dataset.a === 'rq-edit') this.childModal(q);
+        else if (confirm('Bu kayıt iptal edilsin mi?')) B.op(App.sess, 'cancelRequest', { id: q.id }).catch((er) => UI.toast(er.message, 'err'));
+      };
+      $('pAdd').style.display = '';
+    },
+    /** Çocuk bilgisi + ev adresi; şoför/yönetici onayına gönderilir. q verilirse reddedilen kaydı düzeltir. */
+    childModal(q) {
+      q = q || {};
+      UI.modal(q.id ? 'Kaydı Düzelt' : 'Çocuğumu Ekle', `
+        <p class="notice show">Bilgileri girin; <b>şoför/yönetici onaylayınca</b> çocuğunuz servise eklenir ve canlı takip açılır.</p>
+        <label>Çocuğun adı soyadı<input id="cName" value="${U.esc(q.name || '')}"></label>
+        <label>Sınıfı<input id="cCls" placeholder="örn. 2-A" value="${U.esc(q.cls || '')}"></label>
+        <label>Adınız soyadınız (veli)<input id="cPar" value="${U.esc(q.parentName || '')}"></label>
+        <label>Ev adresi<textarea id="cAddr" rows="3" placeholder="Mahalle, sokak, no, ilçe">${U.esc(q.address || '')}</textarea></label>
+        <button class="btn big primary" id="cSend">📍 Adresi Bul ve Onaya Gönder</button>
+        <button class="btn big" id="cGps">🎯 Şu Anki Konumum Ev Adresi — Onaya Gönder</button>`, (b) => {
+        const v = (id) => b.querySelector('#' + id).value.trim();
+        const send = async (loc) => {
+          try {
+            if (!v('cName')) throw new Error('Çocuğun adını girin');
+            const body = { id: q.id, name: v('cName'), cls: v('cCls'), parentName: v('cPar'), address: v('cAddr') };
+            Object.assign(body, await loc(body.address));
+            await B.op(App.sess, 'addChildRequest', body); UI.toast('Onaya gönderildi', 'ok'); UI.closeModal();
+          } catch (e) { UI.toast(e.message, 'err'); }
+        };
+        b.querySelector('#cSend').onclick = () => send(async (addr) => {
+          if (!addr) throw new Error('Ev adresini yazın');
+          UI.toast('Adres aranıyor…');
+          try { const g = await PN.Maps.geocode(addr); return { lat: g.lat, lng: g.lng }; } catch (e) { return {}; } // bulunamazsa konumsuz gönderilir; şoför/yönetici düzeltir
+        });
+        b.querySelector('#cGps').onclick = () => send(async (addr) => {
+          UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
+          let a = addr; if (!a) { try { a = await PN.Maps.reverseGeocode(p); } catch (er) { /* */ } }
+          return { lat: p.lat, lng: p.lng, address: a || 'Konumdan eklendi' };
+        });
+      });
+    },
     handleEvents(doc) {
       const key = 'pinhan.pseen.' + App.sess.phone + '.' + App.sess.code, evs = doc.events;
       const stored = localStorage.getItem(key), seen = stored != null ? +stored : (evs.length ? evs[evs.length - 1].id : 0);
-      const titles = { approach: '🚌 Servis yaklaşıyor', arrived: '🔔 Servis kapıda', picked: '✅ Servise bindi', dropped: '🏠 Teslim edildi', trip: '🚌 Sefer' };
+      const titles = { approach: '🚌 Servis yaklaşıyor', arrived: '🔔 Servis kapıda', picked: '✅ Servise bindi', dropped: '🏠 Teslim edildi', trip: '🚌 Sefer', childok: '✅ Kaydınız onaylandı' };
       evs.filter((e) => e.id > seen && titles[e.type]).forEach((e) => UI.notify(titles[e.type], e.message));
       if (evs.length) localStorage.setItem(key, evs[evs.length - 1].id);
     },

@@ -8,12 +8,20 @@ npm run web            # http://localhost:8080
 ```
 Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli** olarak girin; şoförde **🧪 Sanal Araç**'a basın — araç Ankara güzergâhında yürür, veli sekmesinde canlı hareket, hız/mesafe/ETA ve yaklaşma bildirimleri görünür. Veriler `localStorage`'da tutulur (`BACKEND: 'local'`).
 
-**Öğrenci listesi boş başlar** — şoför veya yönetici kendisi ekler (👥 Öğrenciler → ＋ Yeni; ayrıca "🗑 Tümünü Sil" vardır). Hesaplar (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`; veli girişi, o telefonla bir öğrenci eklenince çalışır. Örnek Ankara öğrencileri `www/js/mock-data.js` içindeki `demoStudents`'te durur (testler kullanır); sunucuda `SEED_DEMO=1` ile yüklenir.
+**Öğrenci listesi boş başlar.** Veli kendi çocuğunu ve ev adresini ekler, **şoför/yönetici onaylar** (bkz. "Öğrenci kaydı"); isterseniz 👥 Öğrenciler → ＋ Yeni ile siz de ekleyebilirsiniz ("🗑 Tümünü Sil" de vardır). Hesaplar (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`; **herhangi bir telefon veli olarak girebilir** ve çocuğunu ekleyip onaya gönderir. Örnek Ankara öğrencileri `www/js/mock-data.js` içindeki `demoStudents`'te durur (testler kullanır); sunucuda `SEED_DEMO=1` ile yüklenir.
 
 ## Harita (tamamen ücretsiz)
 Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OpenStreetMap karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Rota servisi yanıt vermezse en yakın komşu sıralaması kullanılır. Şoförün "Yol Tarifi" düğmesi cihazdaki harita uygulamasını açar (`geo:`).
 
 **OSM sınırları:** herkese açık OSM karo, OSRM ve Nominatim sunucuları yalnızca hafif kullanım içindir (Nominatim ≤1 istek/sn; yoğun/ticari uygulama trafiğine izin vermez). Trafik bilgisi yoktur, Türkiye adres kalitesi ticari haritalardan düşük olabilir (haritadan seçme her zaman çalışır). Yoğun kullanımda `OSM_TILE_URL`, `OSRM_URL`, `NOMINATIM_URL` değerlerini kendi/ücretli sunucunuza (MapTiler, Stadia, kendi OSRM'iniz…) çevirin. Gece teması CARTO karolarını kullanır (atıf şartı vardır).
+
+## Öğrenci kaydı: veli ekler, şoför/yönetici onaylar
+1. Veli (servis kodu + kendi telefonu) girer → "➕ Çocuğumu Ekle": çocuğun adı, sınıfı, **ev adresi** (adres aranır) ya da anlık konum.
+2. Kayıt **"onay bekliyor"** olarak şoför/yönetici ekranında 👥 Öğrenciler listesinin başında görünür (bildirim + sayaç). Onaylanana kadar rota, geofence ve seferde yer almaz.
+3. **Onayla** → öğrenci olur, veliye "kaydınız onaylandı" bildirimi gider ve canlı takip açılır. **Reddet** (nedenle) → veli nedeni görür, düzeltip yeniden gönderir.
+- Onaylı çocuğu olmayan veli canlı konumu ve şoför bilgisini göremez; bir veli en fazla 5 bekleyen kayıt açabilir.
+- **Güvenlik notu:** giriş yalnızca servis kodu + telefondur; servis kodunu bilen herkes "veli" olarak kayıt isteği gönderebilir, ancak hiçbir şeyi onay olmadan göremez. Üretimde SMS doğrulaması (OTP) eklenmesi önerilir.
+- Sunucu: `student_requests` tablosu, `addChildRequest` / `cancelRequest` / `resolveRequest` işlemleri.
 
 ## Ev adresi / konumu (veli)
 Veli, "📍 Ev Adresi / Konumu" ekranından adresi yazıp (Nominatim ile aranır) ya da şu anki konumunu kullanarak çocuğunun ev konumunu **doğrudan** günceller; şoför onayı gerekmez (`setHome`). Yalnızca o çocuğun velisi, şoför veya yönetici kullanabilir; her değişiklik olay günlüğüne düşer. Şoför/yönetici, öğrenci düzenlemede de konumu haritadan, adresten veya anlık konumdan ayarlayabilir.
@@ -28,9 +36,9 @@ python3 server/app.py          # :5000, ilk açılışta şema + Ankara örnek v
 ## Android APK — üç ayrı uygulama
 | Uygulama | Paket adı | Kim kullanır | Yapabildikleri |
 |---|---|---|---|
-| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", **ev adresini/konumunu kendisi girme** (onaysız), "Konumum", çocuk fotoğrafı, şoförü arama |
-| **Servis Şoför** | `tr.okulservisi.sofor` | Şoför | Sefer başlat/bitir, arka plan GPS yayını, rota, durak işlemleri, öğrenci yönetimi, sanal araç |
-| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, öğrenci CRUD + JSON/CSV, ayarlar, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
+| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", **çocuğunu ve ev adresini ekleme** (onay için şoför/yönetici), ev adresini/konumunu sonradan kendisi güncelleme, "Konumum", çocuk fotoğrafı, şoförü arama |
+| **Servis Şoför** | `tr.okulservisi.sofor` | Şoför | Sefer başlat/bitir, arka plan GPS yayını, rota, durak işlemleri, öğrenci yönetimi + veli kayıtlarını onaylama, sanal araç |
+| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, **veli kayıtlarını onaylama/reddetme**, öğrenci CRUD + JSON/CSV, ayarlar, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
 
 Her APK yalnızca kendi rolünün girişini kabul eder (yanlış rol: "Bu uygulama yalnızca … hesapları içindir"). Rol, flavor'un kendi `role.js` dosyasıyla APK'ya sabitlenir; web/demo sürümü (`www/js/role.js` = `null`) tüm rolleri kabul eder. Yönetici telefonu araç kaydında (`admin_phone`) tanımlanır; veliye gönderilmez. Sunucu, sefer/GPS işlemlerini (`startTrip`, `pushLocation`, `stopAction`…) yönetici ve veliye ayrıca reddeder.
 

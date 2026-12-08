@@ -168,12 +168,20 @@ def active_trip(vid):
     return db().execute("SELECT * FROM trips WHERE vehicle_id=? AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1", (vid,)).fetchone()
 
 
+def request_dict(r):
+    return {"id": r["id"], "name": r["name"], "cls": r["cls"], "school": r["school"], "address": r["address"], "lat": r["lat"], "lng": r["lng"],
+            "parentName": r["parent_name"], "parentPhone": r["phone"], "status": r["status"], "reason": r["reason"], "ts": r["ts"]}
+
+
 def build_state(v, a):
     d = db()
     students = [student_dict(r) for r in d.execute(STUDENT_SQL, (v["id"],))]
     if a["role"] == "parent":
         students = [s for s in students if norm_phone(s["parentPhone"]) == a["phone"]]
     ids = {s["id"] for s in students}
+    reqs = [request_dict(r) for r in d.execute("SELECT * FROM student_requests WHERE vehicle_id=? ORDER BY ts", (v["id"],))]
+    if a["role"] == "parent":
+        reqs = [x for x in reqs if x["parentPhone"] == a["phone"]]
     t = active_trip(v["id"])
     trip = None
     if t:
@@ -193,8 +201,11 @@ def build_state(v, a):
         "vehicle": {"code": v["code"], "plate": v["plate"], "driverName": v["driver_name"], "driverPhone": v["driver_phone"],
                     "school": {"name": v["school_name"], "lat": v["school_lat"], "lng": v["school_lng"]},
                     "geofenceM": v["geofence_m"], "speedLimit": v["speed_limit"]},
-        "students": students, "trip": trip, "live": live, "events": events,
+        "students": students, "requests": reqs, "trip": trip, "live": live, "events": events,
     }
+    if a["role"] == "parent" and not students:  # onaylı çocuğu olmayan veli canlı konumu/şoför bilgisini görmez
+        out["live"] = None
+        out["vehicle"]["driverPhone"] = out["vehicle"]["driverName"] = ""
     if a["role"] != "parent":  # yönetici bilgisi veliye gitmez
         out["vehicle"]["adminName"], out["vehicle"]["adminPhone"] = v["admin_name"], v["admin_phone"]
     return out
@@ -203,8 +214,9 @@ def build_state(v, a):
 # ---------------------------------------------------------------- olaylar / işlemler
 PUSH_TITLES = {"approach": "🚌 Servis yaklaşıyor", "arrived": "🔔 Servis kapıda", "picked": "✅ Servise bindi",
                "dropped": "🏠 Teslim edildi", "trip": "🚌 Sefer", "absence": "🚫 Servis değişikliği",
-               "speed": "⚠️ Hız uyarısı", "locreq": "📍 Konum isteği"}
-DRIVER_EVENTS = {"absence", "speed", "locreq"}
+               "speed": "⚠️ Hız uyarısı", "locreq": "📍 Konum isteği",
+               "childreq": "🧒 Yeni öğrenci kaydı", "childok": "✅ Kaydınız onaylandı"}
+DRIVER_EVENTS = {"absence", "speed", "locreq", "childreq"}
 
 
 def push_recipients(v, typ, student_id):
@@ -411,9 +423,11 @@ def _write_student(v, p, sid=None):
     d = db()
     if sid and d.execute("SELECT 1 FROM students WHERE id=? AND vehicle_id=?", (sid, v["id"])).fetchone():
         d.execute("""UPDATE students SET parent_id=?, name=?, cls=?, school=?, address=?, lat=?, lng=?, absent_morning=?, absent_evening=? WHERE id=?""", vals + (sid,))
-    else:
-        d.execute("""INSERT INTO students (id, vehicle_id, parent_id, name, cls, school, address, lat, lng, absent_morning, absent_evening)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,?)""", ("s" + secrets.token_hex(5), v["id"]) + vals)
+        return sid
+    new_id = "s" + secrets.token_hex(5)
+    d.execute("""INSERT INTO students (id, vehicle_id, parent_id, name, cls, school, address, lat, lng, absent_morning, absent_evening)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""", (new_id, v["id"]) + vals)
+    return new_id
 
 
 def op_upsertStudent(v, a, args):
@@ -440,6 +454,66 @@ def op_setPhoto(v, a, args):
         if not raw.startswith(b"\xff\xd8") or len(raw) > MAX_PHOTO_BYTES:
             raise ApiError("Geçersiz veya çok büyük fotoğraf (JPEG, en fazla 250 KB)")
     db().execute("UPDATE students SET photo=?, photo_ver=? WHERE id=?", (photo, now_ms() if photo else 0, s["id"]))
+
+
+def _num(x):
+    return None if x in (None, "") else float(x)
+
+
+def op_addChildRequest(v, a, args):
+    need(a["role"] == "parent", "Yalnızca veli çocuk ekleyebilir")
+    d = db()
+    name = str(args.get("name") or "").strip()[:80]
+    if not name:
+        raise ApiError("Öğrenci adı gerekli")
+    address = str(args.get("address") or "").strip()[:300]
+    try:
+        lat, lng = _num(args.get("lat")), _num(args.get("lng"))
+    except (TypeError, ValueError):
+        raise ApiError("Geçersiz konum")
+    if not address and (lat is None or lng is None):
+        raise ApiError("Ev adresi veya konum gerekli")
+    if lat is not None and not (lng is not None and abs(lat) <= 90 and abs(lng) <= 180):
+        raise ApiError("Geçersiz konum")
+    vals = (str(args.get("parentName") or "").strip()[:80], name, str(args.get("cls") or "").strip()[:20],
+            str(args.get("school") or v["school_name"])[:120], address, lat, lng, now_ms())
+    rid = args.get("id")
+    if rid:
+        if not d.execute("SELECT 1 FROM student_requests WHERE id=? AND vehicle_id=? AND phone=?", (rid, v["id"], a["phone"])).fetchone():
+            raise ApiError("Kayıt bulunamadı", 404)
+        d.execute("UPDATE student_requests SET parent_name=?, name=?, cls=?, school=?, address=?, lat=?, lng=?, ts=?, status='pending', reason='' WHERE id=?", vals + (rid,))
+    else:
+        if d.execute("SELECT COUNT(*) FROM student_requests WHERE vehicle_id=? AND phone=?", (v["id"], a["phone"])).fetchone()[0] >= 5:
+            raise ApiError("En fazla 5 bekleyen kayıt olabilir")
+        d.execute("INSERT INTO student_requests (id, vehicle_id, phone, parent_name, name, cls, school, address, lat, lng, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                  ("r" + secrets.token_hex(5), v["id"], a["phone"]) + vals)
+    add_event(v, "childreq", f"{name} için yeni öğrenci kaydı onay bekliyor (veli: {vals[0] or a['phone']}).")
+
+
+def op_cancelRequest(v, a, args):
+    r = db().execute("SELECT * FROM student_requests WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"])).fetchone()
+    if not r:
+        raise ApiError("Kayıt bulunamadı", 404)
+    need(manage(a) or r["phone"] == a["phone"])
+    db().execute("DELETE FROM student_requests WHERE id=?", (r["id"],))
+
+
+def op_resolveRequest(v, a, args):
+    need(manage(a))
+    r = db().execute("SELECT * FROM student_requests WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"])).fetchone()
+    if not r:
+        raise ApiError("Kayıt bulunamadı", 404)
+    if args.get("approve"):
+        o = args.get("edit") or {}
+        sid = _write_student(v, {
+            "name": o.get("name") or r["name"], "cls": o["cls"] if o.get("cls") is not None else r["cls"], "school": r["school"],
+            "address": o["address"] if o.get("address") is not None else r["address"],
+            "lat": o["lat"] if o.get("lat") is not None else r["lat"], "lng": o["lng"] if o.get("lng") is not None else r["lng"],
+            "parentName": r["parent_name"], "parentPhone": r["phone"]})
+        db().execute("DELETE FROM student_requests WHERE id=?", (r["id"],))
+        add_event(v, "childok", f"{o.get('name') or r['name']} kaydı onaylandı; artık servis takibinde.", sid)
+    else:
+        db().execute("UPDATE student_requests SET status='rejected', reason=? WHERE id=?", (str(args.get("reason") or "")[:200], r["id"]))
 
 
 def op_deleteAllStudents(v, a, args):
@@ -504,10 +578,8 @@ def login():
         role = "driver"
     elif v["admin_phone"] and norm_phone(v["admin_phone"]) == phone:
         role = "admin"
-    elif db().execute("SELECT 1 FROM parents WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
-        role = "parent"
     else:
-        raise ApiError("Bu telefon numarası bu serviste kayıtlı değil.", 401)
+        role = "parent"  # kayıtlı öğrencisi olmayan veli de girebilir; çocuğunu ekleyip onaya gönderir
     return jsonify(code=code, phone=phone, role=role, token=sign(code, phone, role))
 
 
