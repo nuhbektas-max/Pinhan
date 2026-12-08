@@ -194,7 +194,7 @@ class Requests(unittest.TestCase):
         S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
         new = L("0532 999 88 77"); self.assertEqual(new["role"], "parent")
         pt, at, dt, other = new["token"], L("05320000099")["token"], L("05320000001")["token"], L("05320000011")["token"]
-        st = S(pt); self.assertEqual(st["students"], []); self.assertIsNone(st["live"]); self.assertEqual(st["vehicle"]["driverPhone"], "")
+        st = S(pt); self.assertEqual(st["students"], []); self.assertIsNone(st["live"]); self.assertTrue(st["vehicle"]["driverPhone"])  # şoför bilgisi tüm velilere açık
         self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A").status_code, 400)  # adres/konum yok
         self.assertEqual(op(at, "addChildRequest", name="X", address="a").status_code, 403)  # yalnızca veli
         self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A", address="Çankaya", lat=39.9, lng=32.8, parentName="Veli").status_code, 200)
@@ -358,6 +358,23 @@ class RouteMemory(unittest.TestCase):
         self.assertNotIn("savedOrder", S(pt))
         # tümünü sil → kayıt temizlenir
         op(dt, "deleteAllStudents"); self.assertEqual(S(dt)["savedOrder"], {})
+
+
+class DriverInfo(unittest.TestCase):
+    def test_driver_fills_info_parents_see(self):
+        srv.init_db(); srv.seed(demo=True)
+        c = srv.app.test_client()
+        dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+        newp = c.post("/api/login", json={"code": "ANK-001", "phone": "05329990000"}).get_json()["token"]  # öğrencisiz veli
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        self.assertEqual(op(dt, "setDriverInfo", name="", phone="05445245062").status_code, 400)
+        self.assertEqual(op(dt, "setDriverInfo", name="Kemal Usta", phone="123").status_code, 400)
+        self.assertEqual(op(newp, "setDriverInfo", name="X", phone="05445245062").status_code, 403)  # veli değiştiremez
+        self.assertEqual(op(dt, "setDriverInfo", name="Kemal Usta", phone="0544 524 50 62", plate="34 ABC 123").status_code, 200)
+        for t in (newp, c.post("/api/login", json={"code": "ANK-001", "phone": "05320000011"}).get_json()["token"], dt):
+            v = S(t)["vehicle"]; self.assertEqual((v["driverName"], v["driverPhone"], v["plate"]), ("Kemal Usta", "5445245062", "34 ABC 123"))
+        self.assertIsNone(S(newp)["live"])
 
 
 class SeedAndDeleteAll(unittest.TestCase):

@@ -15,7 +15,7 @@ window.PN = window.PN || {};
       const ids = new Set(mine.map((s) => s.id));
       v.students = mine;
       v.requests = (v.requests || []).filter((r) => U.normPhone(r.parentPhone) === U.normPhone(phone));
-      if (!mine.length) { v.live = null; v.vehicle.driverPhone = ''; v.vehicle.driverName = ''; } // onaylı çocuğu olmayan veli canlı konumu/şoför bilgisini görmez
+      if (!mine.length) v.live = null; // onaylı çocuğu olmayan veli canlı konumu görmez (şoför adı/telefonu tüm velilere açık)
       v.events = v.events.filter((e) => (e.studentId && ids.has(e.studentId)) || e.type === 'trip');
       if (v.trip) v.trip.order = v.trip.order.filter((i) => ids.has(i));
     }

@@ -208,9 +208,8 @@ def build_state(v, a):
                     "geofenceM": v["geofence_m"], "speedLimit": v["speed_limit"]},
         "students": students, "requests": reqs, "trip": trip, "live": live, "events": events,
     }
-    if a["role"] == "parent" and not students:  # onaylı çocuğu olmayan veli canlı konumu/şoför bilgisini görmez
+    if a["role"] == "parent" and not students:  # onaylı çocuğu olmayan veli canlı konumu görmez (şoför adı/telefonu tüm velilere açık)
         out["live"] = None
-        out["vehicle"]["driverPhone"] = out["vehicle"]["driverName"] = ""
     if a["role"] == "admin":
         out["invites"] = [{"id": r["id"], "phone": r["phone"], "role": r["role"], "name": r["name"], "code": r["code"], "lastLogin": r["last_login"]}
                           for r in d.execute("SELECT * FROM invites WHERE vehicle_id=? ORDER BY role, name, created", (v["id"],))]
@@ -639,6 +638,17 @@ def op_removeInvite(v, a, args):
     if r:
         d.execute("DELETE FROM invites WHERE id=?", (r["id"],))
         d.execute("DELETE FROM push_tokens WHERE vehicle_id=? AND phone=? AND role=?", (v["id"], r["phone"], r["role"]))
+
+
+def op_setDriverInfo(v, a, args):
+    """Şoför (veya yönetici) şoför adı/telefonu/plakayı girer; tüm veliler görür."""
+    need(manage(a))
+    name, phone, plate = str(args.get("name") or "").strip()[:80], norm_phone(args.get("phone")), str(args.get("plate") or "").strip()[:20]
+    if not name:
+        raise ApiError("Şoför adını girin.")
+    if len(phone) < 10:
+        raise ApiError("Geçerli bir telefon numarası girin.")
+    db().execute("UPDATE vehicles SET driver_name=?, driver_phone=?, plate=? WHERE id=?", (name, phone, plate or v["plate"], v["id"]))
 
 
 def op_registerPush(v, a, args):
