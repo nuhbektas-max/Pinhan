@@ -1,4 +1,5 @@
 Flask>=3.0
+gunicorn>=22.0
 # FCM push (isteğe bağlı):
 google-auth>=2.29
 requests>=2.31
