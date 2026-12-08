@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Okul Servisi"><rect width="512" height="512" rx="112" fill="#14213d"/><g>
+  <rect x="86" y="168" width="340" height="166" rx="34" fill="#f5b301"/>
+  <rect x="112" y="196" width="60" height="58" rx="10" fill="#274472"/><rect x="182" y="196" width="60" height="58" rx="10" fill="#274472"/>
+  <rect x="252" y="196" width="60" height="58" rx="10" fill="#274472"/><path d="M326 196h50a22 22 0 0 1 22 22v36h-72z" fill="#274472"/>
+  <rect x="86" y="272" width="340" height="12" fill="#14213d" opacity=".85"/>
+  <circle cx="168" cy="338" r="36" fill="#0c1426"/><circle cx="168" cy="338" r="15" fill="#f5b301"/>
+  <circle cx="352" cy="338" r="36" fill="#0c1426"/><circle cx="352" cy="338" r="15" fill="#f5b301"/>
+</g></svg>

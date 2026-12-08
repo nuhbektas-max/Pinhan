@@ -129,3 +129,10 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 - Herkes (yönetici, şoför, veli) ilk girişte kapatılamaz bir ekranda onaylar; "Reddet" çıkış yapar. Erişim talebinde onay kutusu zorunludur.
 - Sunucu onayı `consents` tablosunda (kim, sürüm, zaman, IP) tutar. Onaylanmamış oturuma kişisel veri **gönderilmez** ve işlem yapılamaz (403).
 - Metin değişince `legal.js` `VER` ile `server/app.py` `LEGAL_VERSION` birlikte artırılır → herkesten yeniden onay istenir.
+
+## Görsel kimlik ve arayüz
+
+- Marka: lacivert (#14213d) + okul servisi sarısı (#f5b301). `NODE_PATH=$(npm root -g) node scripts/make-icons.js` logoyu (`www/img/logo.svg`) ve Android ikonlarını üretir; `setup-android.sh` bunları ve lacivert açılış ekranını projeye koyar.
+- Veli: tek bakışta durum kartı (🟢 yolda · 🟡 yaklaşıyor · 🔔 kapıda · ✅ bindi · ⏳/⚠️ konum yok · ⚪ sefer yok), renk + simge + yazı birlikte. Haritada ev/okul damla işaretçileri, çocuk yoksa boş durum kartı, ilk veri gelene dek iskelet.
+- Şoför: büyük sıradaki öğrenci kartı, büyük eylem düğmeleri, sakin ikincil düğmeler; sinyal/internet kesilince ekranın üstünde kırmızı sabit uyarı şeridi.
+- Tema: Ayarlar'dan (şoför) veya Menü'den (veli) Otomatik / Hep koyu / Hep açık.

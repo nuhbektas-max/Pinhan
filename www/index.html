@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#14213d">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <title>Okul Servisi Takip</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div id="toasts" aria-live="polite"></div>
+<div id="sigBar" class="sigbar" role="alert" hidden></div>
 
 <!-- GİRİŞ -->
 <section id="login" class="screen active">
   <div class="login-card">
-    <div class="logo">🚌</div>
-    <h1 id="appTitle">Okul Servisi Takip</h1>
+    <img class="logo" src="img/logo.svg" alt="" width="96" height="96">
+    <h1 id="appTitle">Okul Servisi</h1>
+    <p class="tagline">Çocuğunuzun servisini canlı takip edin</p>
     <p class="sub">Yeni kullanıcıysanız "Erişim iste"ye basın; yönetici onaylayınca giriş otomatik olur. Davet kodunuz varsa aşağıya girin.</p>
     <label>Servis Kodu<input id="inCode" autocomplete="off" autocapitalize="characters" placeholder="ANK-001"></label>
     <label id="phoneRow">Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
@@ -83,6 +86,8 @@
   </div>
   <div class="sheet" id="pSheet">
     <div class="grab"></div>
+    <div id="pStat" class="statcard idle" role="status"><span class="si" aria-hidden="true">⚪</span><div><b>Servis bekleniyor</b><small></small></div></div>
+    <div id="pEmpty" class="empty" hidden><div class="ei" aria-hidden="true">🧒</div><b>Henüz çocuk eklemediniz</b><small>Çocuğunuzu ekleyin; şoför onaylayınca canlı takip burada başlar.</small></div>
     <div id="pReq"></div>
     <div id="pDriver" class="card" hidden></div>
     <button class="btn big primary" id="pAdd">➕ Çocuğumu Ekle</button>
