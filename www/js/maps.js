@@ -1,111 +1,35 @@
-/* Çift sağlayıcılı harita katmanı: Google Maps (anahtar varsa) veya Leaflet + OpenStreetMap (ücretsiz).
-   Servisler: Maps.geocode / reverseGeocode / route  — sağlayıcıya göre Google ya da Nominatim/OSRM.
-   Görünüm: PN.MapView (aynı API, iki uygulama). Harita hiç açılamazsa çağrılar sessizce no-op olur. */
+/* Ücretsiz harita katmanı: Leaflet + OpenStreetMap (karo), OSRM (rota), Nominatim (adres).
+   Görünüm: PN.MapView. Harita hiç açılamazsa çağrılar sessizce no-op olur. */
 window.PN = window.PN || {};
 (function () {
   const U = PN.U;
-  const NIGHT = [
-    { elementType: 'geometry', stylers: [{ color: '#1d2433' }] },
-    { elementType: 'labels.text.fill', stylers: [{ color: '#9aa7c0' }] },
-    { elementType: 'labels.text.stroke', stylers: [{ color: '#1d2433' }] },
-    { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#2e3a52' }] },
-    { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#3d4c6b' }] },
-    { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0f1624' }] },
-    { featureType: 'poi', stylers: [{ visibility: 'off' }] },
-  ];
   const BUS_PATH = 'M -7 -14 Q 0 -19 7 -14 L 7 14 Q 0 16 -7 14 Z M -5 -12 L 5 -12 L 5 -7 L -5 -7 Z';
   const STOP_COLORS = { done: '#2e9e5b', next: '#f5b301', absent: '#8a93a6', home: '#1976d2', waiting: '#e8590c' };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* ------------------------------------------------------------------ servisler */
-  let initPromise = null, provider = null, googlePromise = null;
-
-  function loadGoogle() {
-    if (googlePromise) return googlePromise;
-    const key = PN.CONFIG.GOOGLE_MAPS_API_KEY;
-    googlePromise = new Promise((resolve, reject) => {
-      if (window.google && google.maps) return resolve();
-      if (!key) return reject(new Error('Google Maps API anahtarı tanımlı değil.'));
-      window.__pnMapsReady = () => resolve();
-      window.gm_authFailure = () => { PN.UI && PN.UI.toast('Google Maps anahtarı reddedildi; harita çalışmayabilir.', 'err', 6000); };
-      const s = document.createElement('script');
-      s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&libraries=geometry&language=tr&region=TR&callback=__pnMapsReady';
-      s.async = true; s.onerror = () => reject(new Error('Google Maps yüklenemedi (ağ).'));
-      setTimeout(() => reject(new Error('Google Maps zaman aşımı')), 15000);
-      document.head.appendChild(s);
-    });
-    return googlePromise;
-  }
-
+  let initPromise = null;
   const Maps = {
-    /** 'google' | 'osm' — ilk çağrıda belirlenir. Google istenip yüklenemezse OSM'e düşer. */
     init() {
       if (initPromise) return initPromise;
-      const want = PN.CONFIG.MAP_PROVIDER || 'auto';
-      initPromise = (async () => {
-        if (want !== 'osm' && (PN.CONFIG.GOOGLE_MAPS_API_KEY || want === 'google')) {
-          try { await loadGoogle(); provider = 'google'; return provider; }
-          catch (e) { if (want === 'google') throw e; console.warn('Google Maps yok, OpenStreetMap kullanılıyor:', e.message); }
-        }
-        if (!window.L) throw new Error('Leaflet yüklenemedi.');
-        provider = 'osm'; return provider;
-      })();
+      initPromise = window.L ? Promise.resolve('osm') : Promise.reject(new Error('Leaflet yüklenemedi.'));
       return initPromise;
     },
-    provider() { return provider; },
-    available() { return provider !== null; },
+    provider() { return window.L ? 'osm' : null; },
+    available() { return !!window.L; },
 
     async geocode(address) {
-      await Maps.init();
-      if (provider === 'google') return googleGeocode(address);
       const r = await nominatim('/search?format=jsonv2&limit=1&countrycodes=tr&accept-language=tr&q=' + encodeURIComponent(address));
       if (!r.length) throw new Error('Adres bulunamadı');
       return { lat: +r[0].lat, lng: +r[0].lon, formatted: r[0].display_name };
     },
     async reverseGeocode(p) {
-      await Maps.init();
-      if (provider === 'google') return googleReverse(p);
       try { const r = await nominatim('/reverse?format=jsonv2&accept-language=tr&lat=' + p.lat + '&lon=' + p.lng); return r.display_name || ''; } catch (e) { return ''; }
     },
-    /** Optimize rota. origin {lat,lng}; stops [{id,lat,lng}]; destination verilirse son durak odur, yoksa serbest bitiş.
+    /** Rota sırası (OSRM /trip). origin {lat,lng}; stops [{id,lat,lng}]; destination verilirse son durak odur.
         Dönüş: {order:[ids], path:[{lat,lng}]} */
-    async route(origin, stops, destination) {
-      await Maps.init();
-      return provider === 'google' ? googleRoute(origin, stops, destination) : osrmRoute(origin, stops, destination);
-    },
+    route(origin, stops, destination) { return osrmRoute(origin, stops, destination); },
   };
-
-  // --- Google servisleri
-  function googleGeocode(address) {
-    return new Promise((resolve, reject) => new google.maps.Geocoder().geocode({ address, region: 'TR', language: 'tr' }, (res, st) => {
-      if (st === 'OK' && res[0]) { const l = res[0].geometry.location; resolve({ lat: l.lat(), lng: l.lng(), formatted: res[0].formatted_address }); }
-      else reject(new Error('Adres bulunamadı (' + st + ')'));
-    }));
-  }
-  function googleReverse(p) {
-    return new Promise((resolve) => new google.maps.Geocoder().geocode({ location: p, language: 'tr' }, (res, st) => resolve(st === 'OK' && res[0] ? res[0].formatted_address : '')));
-  }
-  function googleRoute(origin, stops, destination) {
-    return new Promise((resolve, reject) => {
-      let dest = destination, wps = stops.slice();
-      if (!dest) {
-        if (!wps.length) return reject(new Error('Durak yok'));
-        wps.sort((a, b) => U.haversine(origin, b) - U.haversine(origin, a)); dest = wps.shift();
-      }
-      wps = wps.slice(0, 23);
-      new google.maps.DirectionsService().route({
-        origin, destination: { lat: dest.lat, lng: dest.lng },
-        waypoints: wps.map((s) => ({ location: { lat: s.lat, lng: s.lng }, stopover: true })),
-        optimizeWaypoints: true, travelMode: google.maps.TravelMode.DRIVING,
-        drivingOptions: { departureTime: new Date(), trafficModel: 'bestguess' },
-      }, (res, st) => {
-        if (st !== 'OK') return reject(new Error('Rota hesaplanamadı (' + st + ')'));
-        const r = res.routes[0], order = (r.waypoint_order || []).map((i) => wps[i].id);
-        if (!destination) order.push(dest.id);
-        resolve({ order, path: r.overview_path.map((p) => ({ lat: p.lat(), lng: p.lng() })) });
-      });
-    });
-  }
 
   // --- OSM servisleri (Nominatim: en fazla 1 istek/sn → sıraya alınır)
   let nomChain = Promise.resolve(), nomLast = 0;
@@ -136,7 +60,7 @@ window.PN = window.PN || {};
   class MapView {
     constructor(el) {
       this.el = el; this.impl = null; this.follow = true; this.night = false; this.tapCb = null;
-      this.ready = Maps.init().then((p) => { this.impl = p === 'google' ? new GoogleImpl(this) : new LeafletImpl(this); this.impl.init(); })
+      this.ready = Maps.init().then((p) => { this.impl = new LeafletImpl(this); this.impl.init(); })
         .catch((e) => { this._fail(e); throw e; });
       this.ready.catch(() => {});
     }
@@ -159,7 +83,7 @@ window.PN = window.PN || {};
     setMe(loc) { return this.call((i) => i.setMe(loc)); }
   }
 
-  /** Hareketi iki sağlayıcıda da aynı çalıştıran yardımcı: from→to arası D ms'de rAF ile ilerler. */
+  /** Servis ikonu hareketi için yardımcı: from→to arası D ms'de rAF ile ilerler. */
   function animate(self, to, D, apply) {
     const from = Object.assign({}, self.last), t0 = performance.now();
     cancelAnimationFrame(self.anim);
@@ -169,55 +93,6 @@ window.PN = window.PN || {};
       if (t < 1) self.anim = requestAnimationFrame(step);
     };
     self.anim = requestAnimationFrame(step);
-  }
-
-  /* ---- Google uygulaması */
-  class GoogleImpl {
-    constructor(v) { this.v = v; this.markers = {}; this.poly = null; this.bus = null; this.last = null; }
-    init() {
-      this.map = new google.maps.Map(this.v.el, { center: { lat: 39.92, lng: 32.85 }, zoom: 13, disableDefaultUI: true, gestureHandling: 'greedy', clickableIcons: false, styles: this.v.night ? NIGHT : null });
-      this.map.addListener('click', (e) => { if (this.v.tapCb) this.v.tapCb({ lat: e.latLng.lat(), lng: e.latLng.lng() }); });
-      this.map.addListener('dragstart', () => { this.v.follow = false; });
-    }
-    setNight(on) { this.map.setOptions({ styles: on ? NIGHT : null }); }
-    circle(color, scale) { return { path: google.maps.SymbolPath.CIRCLE, fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, scale }; }
-    pin(id, p, o) {
-      let mk = this.markers[id];
-      if (!p) { if (mk) { mk.setMap(null); delete this.markers[id]; } return; }
-      if (!mk) mk = this.markers[id] = new google.maps.Marker({ map: this.map, position: p });
-      mk.setPosition(p); mk.setLabel(o.label ? { text: o.label, color: o.labelColor || '#fff', fontWeight: '700', fontSize: '12px' } : null);
-      mk.setTitle(o.title || ''); mk.setZIndex(o.z || 1); if (o.icon) mk.setIcon(o.icon);
-      google.maps.event.clearListeners(mk, 'click'); if (o.onClick) mk.addListener('click', o.onClick);
-    }
-    setStops(stops, onClick) {
-      const keep = new Set(stops.map((s) => 'st:' + s.id));
-      Object.keys(this.markers).filter((k) => k.startsWith('st:') && !keep.has(k)).forEach((k) => this.pin(k, null, {}));
-      stops.forEach((s) => this.pin('st:' + s.id, s, { icon: this.circle(STOP_COLORS[s.state] || STOP_COLORS.waiting, s.state === 'next' ? 16 : 13), label: s.label, title: s.title, z: s.state === 'next' ? 5 : 2, labelColor: s.state === 'next' ? '#222' : '#fff', onClick: onClick && (() => onClick(s.id)) }));
-    }
-    setSchool(sc) { this.pin('school', sc && { lat: sc.lat, lng: sc.lng }, { title: sc && sc.name, label: '🏫', z: 3, icon: this.circle('#6a1b9a', 15) }); }
-    setRoute(path) {
-      if (this.poly) this.poly.setMap(null);
-      this.poly = path && path.length ? new google.maps.Polyline({ map: this.map, path, strokeColor: '#1a73e8', strokeOpacity: 0.85, strokeWeight: 6, zIndex: 0 }) : null;
-    }
-    setVehicle(loc, D) {
-      if (!loc) { if (this.bus) { this.bus.setMap(null); this.bus = null; } this.last = null; cancelAnimationFrame(this.anim); return; }
-      const to = { lat: loc.lat, lng: loc.lng, bearing: loc.bearing || 0 };
-      const icon = (b) => ({ path: BUS_PATH, fillColor: '#f5b301', fillOpacity: 1, strokeColor: '#222', strokeWeight: 1.5, scale: 1.5, rotation: b });
-      if (!this.bus) { this.bus = new google.maps.Marker({ map: this.map, position: to, icon: icon(to.bearing), zIndex: 10, title: 'Servis' }); this.last = to; if (this.v.follow) this.map.panTo(to); return; }
-      animate(this, to, D, (p, b) => { this.bus.setPosition(p); this.bus.setIcon(icon(b)); if (this.v.follow) this.map.panTo(p); });
-    }
-    fit(pts) { const b = new google.maps.LatLngBounds(); pts.forEach((p) => b.extend(p)); this.map.fitBounds(b, 60); }
-    center(p, z) { this.map.setCenter(p); if (z) this.map.setZoom(z); }
-    recenter() { if (this.last) this.map.panTo(this.last); }
-    resize() { google.maps.event.trigger(this.map, 'resize'); }
-    setMe(loc) {
-      if (!loc) { if (this.me) { this.me.setMap(null); this.meAcc.setMap(null); this.me = null; } return; }
-      const pos = { lat: loc.lat, lng: loc.lng };
-      if (!this.me) {
-        this.me = new google.maps.Marker({ map: this.map, position: pos, zIndex: 9, title: 'Konumum', icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3, scale: 8 } });
-        this.meAcc = new google.maps.Circle({ map: this.map, center: pos, radius: loc.acc || 30, fillColor: '#1a73e8', fillOpacity: 0.15, strokeOpacity: 0, clickable: false });
-      } else { this.me.setPosition(pos); this.meAcc.setCenter(pos); this.meAcc.setRadius(loc.acc || 30); }
-    }
   }
 
   /* ---- Leaflet / OpenStreetMap uygulaması */

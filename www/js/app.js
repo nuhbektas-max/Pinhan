@@ -309,7 +309,7 @@
       el.innerHTML = `<div class="next-top">${UI.avatar(s)}<div style="flex:1"><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)}</small></div><div class="ad">${U.esc(s.address || 'Adres yok')}</div></div>
         <a class="btn sm" href="${U.telLink(s.parentPhone)}">📞</a></div>
         <div class="kv"><span><b>${U.fmtDist(d)}</b>kalan</span><span><b>${U.fmtEta(eta)}</b>ETA</span><span><b>${doc.trip.order.indexOf(s.id) + 1 || '•'}/${this.remaining(doc).length + (doc.students.filter((x) => x.stopState === 'dropped' || (mode === 'morning' && x.stopState === 'picked')).length)}</b>durak</span></div>
-        <button class="btn primary" id="nvGo">🧭 Google Haritalar'da Navigasyonu Başlat</button>`;
+        <button class="btn primary" id="nvGo">🧭 Harita Uygulamasında Yol Tarifi</button>`;
       PN.Photo.hydrate(el);
       el.querySelector('#nvGo').onclick = () => this.navigate(s);
       const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
@@ -321,7 +321,7 @@
         mk('🏠 Eve Teslim Edildi', 'ok', () => this.op('stopAction', { id: s.id, action: 'dropped' }));
       }
     },
-    navigate(p) { UI.openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving&dir_action=navigate`); },
+    navigate(p) { UI.openExternal(native() ? `geo:${p.lat},${p.lng}?q=${p.lat},${p.lng}` : `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=%3B${p.lat}%2C${p.lng}`); },
     handleEvents(doc) {
       const key = 'pinhan.dseen.' + App.sess.code, seen = +localStorage.getItem(key) || (doc.events.length ? doc.events[doc.events.length - 1].id : 0);
       const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed'].includes(e.type));
