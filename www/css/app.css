@@ -66,3 +66,4 @@ canvas.avatar{background:#14213d}
 .photo-prev{width:160px;height:160px;border-radius:16px;align-self:center}
 .leaflet-container{font-family:inherit;background:#dfe6ee}.pn-dot,.pn-bus{background:none;border:0}.leaflet-control-attribution{font-size:10px}
 body.night .leaflet-container{background:#1d2433}
+.icon-btn.on{background:#1a73e8;color:#fff}

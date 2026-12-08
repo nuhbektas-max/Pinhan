@@ -22,7 +22,7 @@ PN.CONFIG = {
    OSM sağlayıcısı: Leaflet (yerel, www/vendor) + OSM karoları + OSRM rota + Nominatim adres.
    Herkese açık OSM/OSRM/Nominatim sunucuları yalnızca hafif kullanım içindir (bkz. README); üretimde kendi/ücretli
    sunucunuzun adreslerini aşağıya yazın (ör. MapTiler, Stadia, OpenRouteService-uyumlu OSRM). */
-PN.CONFIG.MAP_PROVIDER = 'auto';
+PN.CONFIG.MAP_PROVIDER = 'osm'; // ücretsiz OpenStreetMap'e sabitlendi (Google için 'auto' + anahtar)
 PN.CONFIG.OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 PN.CONFIG.OSM_NIGHT_TILE_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 PN.CONFIG.OSM_ATTRIBUTION = '© OpenStreetMap katkıda bulunanlar';
