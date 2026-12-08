@@ -12,6 +12,12 @@ PN.CONFIG = {
   SPEED_OPTIONS: [30, 50, 70],
 };
 
+// Gerçek sunucu adresi repoya yazılmaz: scripts/make-local-config.js → gitignore'lu www/js/local.config.js (PN.LOCAL.backend / apiBase)
+if (PN.LOCAL) {
+  if (PN.LOCAL.backend) PN.CONFIG.BACKEND = PN.LOCAL.backend;
+  if (PN.LOCAL.apiBase) PN.CONFIG.API_BASE = PN.LOCAL.apiBase;
+}
+
 /* ---- Harita (tamamen ücretsiz) ----
    Leaflet (yerel, www/vendor) + OpenStreetMap karoları + OSRM rota + Nominatim adres. Hesap/anahtar gerekmez.
    Herkese açık sunucular yalnızca hafif kullanım içindir; yoğun kullanımda aşağıdaki adresleri kendi sunucunuzla değiştirin. */

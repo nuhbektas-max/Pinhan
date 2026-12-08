@@ -33,6 +33,32 @@ Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4)
 ## Ev adresi / konumu (veli)
 Veli, "📍 Ev Adresi / Konumu" ekranından adresi yazıp (Nominatim ile aranır) ya da şu anki konumunu kullanarak çocuğunun ev konumunu **doğrudan** günceller; şoför onayı gerekmez (`setHome`). Yalnızca o çocuğun velisi, şoför veya yönetici kullanabilir; her değişiklik olay günlüğüne düşer. Şoför/yönetici, öğrenci düzenlemede de konumu haritadan, adresten veya anlık konumdan ayarlayabilir.
 
+## Sunucu kurulumu (Fly.io, adım adım)
+Veli, şoför ve yöneticinin birbirini görmesi için sunucu şarttır. Aşağıdaki dosyalar hazırdır: `Dockerfile`, `fly.toml`, `server/wsgi.py` (gunicorn). **Hesabı ve dağıtımı siz yaparsınız** (kredi kartı doğrulaması ister; küçük bir makine + 1 GB disk için aylık birkaç dolar).
+```bash
+# 1) flyctl kurun ve giriş yapın: https://fly.io/docs/flyctl/install/
+fly auth login
+# 2) Uygulamayı oluşturun (adı kendinize göre seçin; fly.toml'daki "okul-servisi-CHANGEME" güncellenir)
+fly launch --no-deploy --copy-config --name okul-servisi-adiniz
+# 3) Kalıcı disk (SQLite verisi burada durur — yoksa her dağıtımda veri silinir)
+fly volumes create pinhan_data --size 1 --region fra
+# 4) Gizli ayarlar (repoya girmez)
+fly secrets set PINHAN_SECRET="$(openssl rand -hex 32)" \
+  DRIVER_PHONE=05xxxxxxxxx ADMIN_USER=admin ADMIN_PASSWORD='sifreniz'
+# 5) Dağıtım — tek makine (SQLite)
+fly deploy --ha=false
+fly status      # adres: https://okul-servisi-adiniz.fly.dev  →  /api/health "ok" dönmeli
+```
+Sonra APK'yı sunucuya bağlayarak derleyin (adres repoya yazılmaz; gitignore'lu `local.config.js`'e gider):
+```bash
+API_BASE=https://okul-servisi-adiniz.fly.dev node scripts/make-local-config.js
+./scripts/release-android.sh --aab
+```
+- İlk açılışta ANK-001 servisi, boş öğrenci listesiyle oluşur; şoför telefonu ve yönetici şifresi `fly secrets` değerlerinden uygulanır (değiştirmek için `fly secrets set` ile yeniden yazın).
+- Yedek: `fly ssh sftp get /data/pinhan.db` ile veritabanını indirin (düzenli yedek alın).
+- Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak verilir.
+- Başka bir barındırma (VPS, Render, Railway…) kullanırsanız aynı `Dockerfile` çalışır: `/data` kalıcı diske bağlanmalı, HTTPS olmalı, tek örnek çalışmalıdır. Render'ın ücretsiz katmanı kalıcı disk vermez (veri kaybolur).
+
 ## Gerçek (çok cihazlı) çalışma — Flask + SQLite
 ```bash
 pip install -r server/requirements.txt

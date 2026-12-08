@@ -1,0 +1,32 @@
+# Fly.io: `fly launch --no-deploy --copy-config` ile uygulama adınızı alın, ardından README "Sunucu kurulumu" adımları.
+app = "okul-servisi-CHANGEME"
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PINHAN_DB = "/data/pinhan.db"
+  PORT = "8080"
+
+[mounts]
+  source = "pinhan_data"        # fly volumes create pinhan_data --size 1 --region fra
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"    # uygulama sürekli açık kalsın (canlı konum)
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

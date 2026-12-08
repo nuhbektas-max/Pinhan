@@ -1,0 +1,12 @@
+__pycache__/
+*.db
+.git
+node_modules
+android
+dist
+keystore
+keystore.properties
+*.jks
+www/js/local.config.js
+server/.secret
+server/.env
