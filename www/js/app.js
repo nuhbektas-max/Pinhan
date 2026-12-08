@@ -380,7 +380,7 @@
           } else if (a.dataset.a === 'pick') {
             this.draft._keep = true; UI.closeModal(); UI.toast('Haritaya dokunarak ev konumunu işaretleyin', 'ok', 5000);
             this.map.follow = false;
-            this.map.onTap((p) => { this.map.onTap(null); d.lat = p.lat; d.lng = p.lng; this.map.pin('draft', null, {}); this.studentForm(); });
+            this.map.onTap((p) => { this.map.onTap(null); d.lat = p.lat; d.lng = p.lng; this.studentForm(); });
           } else if (a.dataset.a === 'save') {
             try { const sv = Object.assign({}, d); delete sv._keep; await this.op('upsertStudent', { student: sv }); this.draft = null; UI.closeModal(); this.studentsModal(); }
             catch (er) { /* toast gösterildi */ }

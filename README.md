@@ -10,8 +10,13 @@ Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli**
 
 Demo hesapları (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Veliler `0532 000 00 11…16`.
 
-## Google Maps anahtarı
-`www/js/config.js` → `GOOGLE_MAPS_API_KEY`. Maps JavaScript API, Directions API ve Geocoding API etkin olmalı. **Anahtar yoksa harita yerine bilgi kartı görünür**, öğrenci/sefer/bildirim mantığı ve simülasyon çalışmaya devam eder (rota, en yakın komşu sıralamasıyla çizilir; Directions varsa `optimizeWaypoints` + trafik kullanılır).
+## Harita sağlayıcısı (çift sağlayıcı)
+`www/js/config.js` → `MAP_PROVIDER: 'auto'` (varsayılan):
+- **Anahtar yok → ücretsiz OpenStreetMap:** Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OSM karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Hesap/kart gerekmez.
+- **`GOOGLE_MAPS_API_KEY` dolu → Google Maps** (Maps JavaScript, Directions `optimizeWaypoints` + trafik, Geocoding). Google yüklenemezse otomatik OSM'e düşer. `'osm'` / `'google'` ile zorlanabilir.
+- Rota hizmeti hiç yanıt vermezse en yakın komşu sıralaması kullanılır; simülasyon ve işlemler çalışmaya devam eder.
+
+**OSM sınırları:** herkese açık OSM karo, OSRM ve Nominatim sunucuları yalnızca hafif kullanım içindir (Nominatim ≤1 istek/sn; yoğun/ticari uygulama trafiğine izin vermez). Trafik bilgisi yoktur, Türkiye adres kalitesi Google'dan düşüktür (haritadan seçme her zaman çalışır). Yoğun kullanımda `OSM_TILE_URL`, `OSRM_URL`, `NOMINATIM_URL` değerlerini kendi/ücretli sunucunuza (MapTiler, Stadia, kendi OSRM'iniz…) çevirin. Gece teması CARTO karolarını kullanır (atıf şartı vardır).
 
 ## Gerçek (çok cihazlı) çalışma — Flask + SQLite
 ```bash
@@ -52,7 +57,7 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 |---|---|
 | İş kuralları (geofence, hız logu, izin, biniş/iniş) | `www/js/core.js` ↔ `server/app.py` |
 | Yerel/uzak arka uç | `www/js/backend.js` |
-| Harita, Directions, Geocoding, interpolasyonlu servis ikonu | `www/js/maps.js` |
+| Harita (Google/OSM), rota, adres arama, interpolasyonlu servis ikonu | `www/js/maps.js` |
 | Arka plan GPS yayını + sanal araç | `www/js/location.js` |
 | Şoför/veli arayüzü, JSON/CSV yedek | `www/js/app.js` |
 | Testler | `npm test` (`tests/`) |
@@ -60,6 +65,6 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 ## Bilinen sınırlar (dürüst notlar)
 - **Push (FCM) kurulum gerektirir:** Kodu hazır, ama Firebase projesi sizin olmalı (aşağıdaki "Push bildirimleri" bölümü). Kurulmazsa uygulama açıkken yerel bildirim + ses çalışır, kapalıyken bildirim gelmez.
 - Veli ETA'sı kuş uçuşu×1,3 ve güncel hızdan (20–60 km/s) hesaplanır; Directions tabanlı canlı ETA değildir. Şoför ekranındaki rota Directions ile hesaplanır.
-- Directions en fazla 23 ara durak destekler.
+- Google Directions en fazla 23 ara durak destekler.
 - Şifresiz giriş (kod + telefon) tahmin edilebilir; üretimde SMS OTP eklenmesi önerilir. Sunucuyu HTTPS arkasında çalıştırın.
 - Bu ortamda Android SDK olmadığından APK derlenmedi; web arayüzü ve sunucu test edildi (`npm test`, tarayıcı duman testi).

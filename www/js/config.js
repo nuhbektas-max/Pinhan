@@ -15,3 +15,17 @@ PN.CONFIG = {
   GEOFENCE_OPTIONS: [250, 500, 1000],
   SPEED_OPTIONS: [30, 50, 70],
 };
+
+/* ---- Harita sağlayıcısı ----
+   MAP_PROVIDER: 'auto'  → GOOGLE_MAPS_API_KEY varsa Google, yoksa (ya da Google yüklenemezse) OpenStreetMap
+                 'google' | 'osm' → zorla.
+   OSM sağlayıcısı: Leaflet (yerel, www/vendor) + OSM karoları + OSRM rota + Nominatim adres.
+   Herkese açık OSM/OSRM/Nominatim sunucuları yalnızca hafif kullanım içindir (bkz. README); üretimde kendi/ücretli
+   sunucunuzun adreslerini aşağıya yazın (ör. MapTiler, Stadia, OpenRouteService-uyumlu OSRM). */
+PN.CONFIG.MAP_PROVIDER = 'auto';
+PN.CONFIG.OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+PN.CONFIG.OSM_NIGHT_TILE_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+PN.CONFIG.OSM_ATTRIBUTION = '© OpenStreetMap katkıda bulunanlar';
+PN.CONFIG.OSM_NIGHT_ATTRIBUTION = '© OpenStreetMap © CARTO';
+PN.CONFIG.NOMINATIM_URL = 'https://nominatim.openstreetmap.org';
+PN.CONFIG.OSRM_URL = 'https://router.project-osrm.org';

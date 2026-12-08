@@ -64,3 +64,5 @@ a.btn,label.btn{display:flex;align-items:center;justify-content:center;text-deco
 canvas.avatar{background:#14213d}
 .kid-head{display:flex;gap:10px;align-items:center}.kid-head .avatar{width:44px;height:44px}.kid-head small{display:block;color:var(--mut)}
 .photo-prev{width:160px;height:160px;border-radius:16px;align-self:center}
+.leaflet-container{font-family:inherit;background:#dfe6ee}.pn-dot,.pn-bus{background:none;border:0}.leaflet-control-attribution{font-size:10px}
+body.night .leaflet-container{background:#1d2433}
