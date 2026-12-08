@@ -13,6 +13,18 @@ PKG_DIR=$APP/java/tr/okulservisi/takip
 mkdir -p "$PKG_DIR" "$APP/res/drawable"
 cp android-additions/java/*.java "$PKG_DIR/"
 cp android-additions/res/drawable/*.xml "$APP/res/drawable/"
+# Marka ikonu (scripts/make-icons.js üretir) + lacivert açılış ekranı
+for d in android-additions/res/mipmap-*; do mkdir -p "$APP/res/$(basename "$d")"; cp "$d"/*.png "$APP/res/$(basename "$d")/"; done
+cp android-additions/res/values/ic_launcher_background.xml "$APP/res/values/"
+find "$APP/res" -name 'ic_launcher*.webp' -delete 2>/dev/null || true
+cat > "$APP/res/drawable/splash_navy.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><solid android:color="#14213d"/></shape></item>
+    <item android:gravity="center" android:width="160dp" android:height="160dp"><bitmap android:src="@mipmap/ic_launcher_foreground" android:gravity="fill"/></item>
+</layer-list>
+XML
+sed -i 's#@drawable/splash<#@drawable/splash_navy<#' "$APP/res/values/styles.xml"
 
 if [ -f android-additions/google-services.json ]; then
   cp android-additions/google-services.json android/app/google-services.json

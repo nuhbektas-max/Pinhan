@@ -28,6 +28,8 @@
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       } catch (e) { /* ses yok */ }
     },
+    /** Sinyal/internet kesilince ekranın üstünde sabit uyarı şeridi (msg boşsa gizler). */
+    sigbar(msg) { const b = $('sigBar'); b.hidden = !msg; b.textContent = msg || ''; },
     unlockAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { /* */ } },
     /** Şoföre özel sesli alarm: yüksek bip + Türkçe sesli mesaj + titreşim (+ yerelde ALARM kanalı tonu). */
     alarm(msg) {
@@ -77,7 +79,14 @@
   };
   $('mClose').onclick = UI.closeModal;
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') UI.closeModal(); });
-  const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
+  /* Tema: 'auto' (19:00–06:00 koyu) | 'dark' | 'light' — özellikle şoför ekranı için sabit koyu seçenek */
+  const themePref = () => localStorage.getItem('pinhan.theme') || 'auto';
+  const isNight = () => { const p = themePref(); if (p === 'dark') return true; if (p === 'light') return false; const h = new Date().getHours(); return h >= 19 || h < 6; };
+  const themeField = () => `<label>🌓 Tema<select id="sTheme"><option value="auto">Otomatik (gece koyu)</option><option value="dark">Hep koyu</option><option value="light">Hep açık</option></select></label>`;
+  function bindTheme(b) {
+    const t = b.querySelector('#sTheme'); if (!t) return; t.value = themePref();
+    t.onchange = () => { localStorage.setItem('pinhan.theme', t.value); const n = isNight(); document.body.classList.toggle('night', n); [Driver.map, Parent.map].forEach((m) => m && m.setNight(n)); };
+  }
 
   /** "📍 Konumum" düğmesi: mavi noktayı aç/kapat; açılınca haritayı konuma ortalar. */
   function bindMe(btn, view) {
@@ -130,7 +139,7 @@
     } catch (e) { $('loginErr').textContent = e.message; }
   }
   function logout() {
-    UI.closeModal(); Push.unregister(App.sess);
+    UI.closeModal(); UI.sigbar(''); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
     Driver.teardown(); Admin.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Admin.map, $('dMe')); stopMe(Parent.map, $('pMe'));
     PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login'); if (remote() && pending()) pollReq();
@@ -155,11 +164,12 @@
     App.sess = sess; document.body.classList.toggle('night', isNight());
     const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
     UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
+    const sheet = $(sess.role === 'parent' ? 'pSheet' : 'dSheet'); sheet.classList.add('loading'); // ilk veri gelene dek iskelet görünümü
     App.unsub = B.subscribe(sess, (doc, err) => {
       if (err) { if (/bulunamad|kayıtlı|kaldırıldı|geçersiz/i.test(err.message)) return logout(); return; }
       App.doc = doc;
       if (doc.legal && !doc.legal.accepted) return legalGate(doc.legal.ver); // onaydan önce veri gelmez, ekran kilitli
-      M.render(doc);
+      sheet.classList.remove('loading'); M.render(doc);
     });
   }
   /* Giriş ekranı: 'login' (telefon + davet kodu) | 'req' (erişim iste) | 'admin' (kullanıcı adı/şifre) */
@@ -286,17 +296,18 @@
       if (this._wd) return;
       this._wd = setInterval(() => {
         const active = App.doc && App.doc.trip && App.sess && App.sess.role === 'driver' && !PN.Sim.active && PN.Broadcaster.active;
-        if (!active) { this._lostWhy = null; return; }
+        if (!active) { if (this._lostWhy) UI.sigbar(''); this._lostWhy = null; return; }
         const now = Date.now(), why = now - (this.lastFixAt || now) > 20000 ? 'gps' : (this.netFails || 0) >= 3 ? 'net' : null;
         if (why) {
           if (now - (this._lastAlarm || 0) >= 15000 && localStorage.getItem('pinhan.alarm.off') !== '1') {
             this._lastAlarm = now;
             UI.alarm(why === 'gps' ? 'Dikkat! Konum sinyali kesildi.' : 'Dikkat! İnternet bağlantısı kesildi.');
           }
+          UI.sigbar(why === 'gps' ? '⚠ Konum sinyali yok — velilere konum gitmiyor' : '⚠ İnternet yok — velilere konum gitmiyor');
           if (this._lostWhy !== why) UI.toast(why === 'gps' ? '⚠ Konum sinyali kesildi! GPS ve konum iznini kontrol edin.' : '⚠ İnternet bağlantısı yok; konum velilere gitmiyor.', 'err', 8000);
           this._lostWhy = why;
         } else if (this._lostWhy) {
-          this._lostWhy = null; this._lastAlarm = 0; UI.toast('✅ Konum paylaşımı yeniden çalışıyor.', 'ok');
+          this._lostWhy = null; this._lastAlarm = 0; UI.sigbar(''); UI.toast('✅ Konum paylaşımı yeniden çalışıyor.', 'ok');
         }
       }, 5000);
     },
@@ -506,7 +517,7 @@
         <button class="btn primary" id="nvGo">🧭 Harita Uygulamasında Yol Tarifi</button>`;
       PN.Photo.hydrate(el);
       el.querySelector('#nvGo').onclick = () => this.navigate(s);
-      const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
+      const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn big ' + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
       if (mode === 'morning') {
         if (s.stopState !== 'arrived') mk('🔔 Kapıda Bekleniyor', 'warn', () => this.op('stopAction', { id: s.id, action: 'arrived' }).then(() => UI.toast('Veliye çağrı gönderildi', 'ok')));
         mk('✅ Öğrenci Alındı', 'ok', () => this.op('stopAction', { id: s.id, action: 'picked' }));
@@ -674,6 +685,7 @@
         <b>Yedekleme / Toplu yükleme</b>
         <div class="btnrow"><button class="btn sm" id="xJson">⬇ JSON</button><button class="btn sm" id="xCsv">⬇ CSV</button><label class="btn sm" style="display:flex;align-items:center;justify-content:center;color:var(--ink)">⬆ İçe aktar<input id="xImp" type="file" accept=".json,.csv" hidden></label></div>
         <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
+        ${themeField()}
         ${App.sess.role === 'driver' ? '<label><input type="checkbox" id="sAlarm" style="width:auto"> 🔔 Konum/internet kesilince sesli uyarı ver</label>' : ''}
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
         ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
@@ -705,6 +717,7 @@
             UI.toast(list.length + ' öğrenci içe aktarıldı', 'ok'); UI.closeModal();
           } catch (er) { UI.toast('Dosya okunamadı: ' + er.message, 'err'); }
         };
+        bindTheme(b);
         const al = b.querySelector('#sAlarm'); if (al) { al.checked = localStorage.getItem('pinhan.alarm.off') !== '1'; al.onchange = () => { if (al.checked) { localStorage.removeItem('pinhan.alarm.off'); UI.alarm('Sesli uyarı açık.'); } else localStorage.setItem('pinhan.alarm.off', '1'); }; }
         const bat = b.querySelector('#sBat'); if (bat) bat.onclick = () => { localStorage.removeItem('pinhan.battery.ok'); UI.closeModal(); this.batteryPrompt(); };
         b.querySelector('#sDrv').onclick = () => this.driverInfoModal(false);
@@ -766,7 +779,7 @@
     bind() {
       $('pRecenter').onclick = () => this.map.recenterOnVehicle();
       bindMe($('pMe'), this.map);
-      $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div><button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { b.querySelector('#pOut').onclick = logout; });
+      $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div>${themeField()}<button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { bindTheme(b); b.querySelector('#pOut').onclick = logout; });
       $('pCall').onclick = () => { window.location.href = U.telLink(App.doc.vehicle.driverPhone); };
       $('pAbsent').onclick = () => this.absentModal();
       $('pMyLoc').onclick = () => this.homeModal();
@@ -779,6 +792,7 @@
       const kids = this.kids(doc);
       $('pSheet').classList.toggle('empty', !kids.length);
       this.renderRequests(doc); this.renderDriver(doc);
+      $('pEmpty').hidden = !!kids.length || !!(doc.requests || []).length;
       if (!kids.length) { this.map.setVehicle(null); this.map.setStops([]); this.map.setSchool(doc.vehicle.school); if (!this._fitE) { this._fitE = true; this.map.fit([doc.vehicle.school]); } return; }
       if (!this.kid || !kids.find((k) => k.id === this.kid)) this.kid = kids[0].id;
       const kid = kids.find((k) => k.id === this.kid), t = doc.trip, live = doc.live;
@@ -809,9 +823,28 @@
       $('pSpeed').textContent = live && t ? Math.round(live.speed) + ' km/s' : '—';
       $('pDist').textContent = U.fmtDist(dist); $('pEta').textContent = U.fmtEta(eta);
       const n = $('pMsg'); n.textContent = msg; n.className = 'notice' + (msg ? ' show ' + cls : '');
+      this.renderStat({ t, live, kid, absent, mode, dist, eta, geo: doc.vehicle.geofenceM || 300 });
       const abs = kid.absentMorning || kid.absentEvening;
       $('pAbsent').textContent = abs ? '↩ İzni Düzenle' : '🚫 Bugün Binmeyecek';
       this.handleEvents(doc);
+    },
+    /** Tek bakışta durum kartı: renk + simge + yazı (renk körlüğü için yalnız renge güvenmez). */
+    renderStat({ t, live, kid, absent, mode, dist, eta, geo }) {
+      const done = t && ['picked', 'dropped'].includes(kid.stopState) && (mode === 'morning' || kid.stopState === 'dropped');
+      const mins = eta != null ? U.fmtEta(eta) : '';
+      let cls = 'idle', ic = '⚪', ti = 'Şu an sefer yok', su = 'Sefer başlayınca burada görünecek.';
+      if (t && absent) { cls = 'idle'; ic = '🚫'; ti = 'Bu sefer binmeyecek'; su = 'Şoföre bildirildi; rotadan çıkarıldı.'; }
+      else if (t && done) { cls = 'ok'; ic = '✅'; ti = mode === 'morning' ? 'Çocuğunuz servise bindi' : 'Çocuğunuz eve teslim edildi'; su = ''; }
+      else if (t && kid.stopState === 'arrived') { cls = 'near'; ic = '🔔'; ti = 'Servis kapınızda'; su = 'Şoför sizi bekliyor.'; }
+      else if (t && !live) { cls = 'warn'; ic = '⏳'; ti = 'Servis yola çıktı'; su = 'Konum bekleniyor…'; }
+      else if (t && Date.now() - live.ts > 60000) { cls = 'warn'; ic = '⚠️'; ti = 'Konum güncellenmiyor'; su = 'Şoförün sinyali geçici kesilmiş olabilir.'; }
+      else if (t && dist != null && dist <= geo) { cls = 'near'; ic = '🟡'; ti = 'Servis yaklaşıyor' + (mins ? ' · ' + mins : ''); su = U.fmtDist(dist) + ' kaldı'; }
+      else if (t && dist != null) { cls = 'go'; ic = '🟢'; ti = 'Servis yolda' + (mins ? ' · ' + mins : ''); su = U.fmtDist(dist) + ' kaldı'; }
+      else if (t) { cls = 'go'; ic = '🟢'; ti = 'Servis yolda'; su = 'Konumunuz eklenince varış süresi görünür.'; }
+      const el = $('pStat'); el.className = 'statcard ' + cls; el.querySelector('.si').textContent = ic;
+      el.querySelector('b').textContent = ti; el.querySelector('small').textContent = su;
+      if (cls === 'near' && this._lastCls !== 'near' && navigator.vibrate) { try { navigator.vibrate([150, 80, 150]); } catch (e) { /* */ } } // yaklaşınca hafif titreşim
+      this._lastCls = cls;
     },
     /** Velinin bekleyen/reddedilen kayıtları ve "çocuk ekle" düğmesi (sheet üstünde ayrı blok). */
     /** Şoför bilgisi: tüm velilere (çocuğu onaylanmamış olanlara da) açık. */

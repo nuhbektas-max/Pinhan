@@ -110,6 +110,8 @@ window.PN = window.PN || {};
   /* ---- Leaflet / OpenStreetMap uygulaması */
   const BUS_SVG = (b) => `<svg width="40" height="40" viewBox="-20 -20 40 40" style="transform:rotate(${b}deg);display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))"><g transform="scale(1.5)"><path d="${BUS_PATH}" fill="#f5b301" stroke="#222" stroke-width="1"/></g></svg>`;
   const dot = (color, size, label, lc) => L.divIcon({ className: 'pn-dot', iconSize: [size, size], iconAnchor: [size / 2, size / 2], html: `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);color:${lc || '#fff'};font:700 12px/${size - 4}px system-ui;text-align:center">${label || ''}</div>` });
+  /** Damla biçimli işaretçi (okul / ev): uç noktası konumu gösterir. */
+  const pinIcon = (color, glyph) => L.divIcon({ className: 'pn-dot', iconSize: [38, 44], iconAnchor: [19, 42], html: `<div class="pn-pin" style="background:${color}"><span>${glyph}</span></div>` });
   class LeafletImpl {
     constructor(v) { this.v = v; this.markers = {}; this.poly = null; this.bus = null; this.last = null; this.tiles = null; }
     init() {
@@ -134,9 +136,9 @@ window.PN = window.PN || {};
     setStops(stops, onClick) {
       const keep = new Set(stops.map((s) => 'st:' + s.id));
       Object.keys(this.markers).filter((k) => k.startsWith('st:') && !keep.has(k)).forEach((k) => this.pin(k, null));
-      stops.forEach((s) => this.pin('st:' + s.id, s, dot(STOP_COLORS[s.state] || STOP_COLORS.waiting, s.state === 'next' ? 32 : 26, s.label, s.state === 'next' ? '#222' : '#fff'), { z: s.state === 'next' ? 500 : 200, title: s.title, onClick: onClick && (() => onClick(s.id)) }));
+      stops.forEach((s) => this.pin('st:' + s.id, s, s.state === 'home' ? pinIcon(STOP_COLORS.home, '🏠') : dot(STOP_COLORS[s.state] || STOP_COLORS.waiting, s.state === 'next' ? 32 : 26, s.label, s.state === 'next' ? '#222' : '#fff'), { z: s.state === 'next' ? 500 : 200, title: s.title, onClick: onClick && (() => onClick(s.id)) }));
     }
-    setSchool(sc) { this.pin('school', sc && { lat: sc.lat, lng: sc.lng }, dot('#6a1b9a', 30, '🏫'), { z: 300, title: sc && sc.name }); }
+    setSchool(sc) { this.pin('school', sc && { lat: sc.lat, lng: sc.lng }, pinIcon('#6a1b9a', '🏫'), { z: 300, title: sc && sc.name }); }
     setRoute(path) {
       if (this.poly) { this.map.removeLayer(this.poly); this.poly = null; }
       if (path && path.length) this.poly = L.polyline(path.map((p) => [p.lat, p.lng]), { color: '#1a73e8', weight: 6, opacity: 0.85 }).addTo(this.map);

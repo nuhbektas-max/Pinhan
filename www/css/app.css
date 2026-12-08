@@ -75,3 +75,42 @@ body.role-admin #dMainBtn,body.role-admin #dSim,body.role-admin #dRecenter{displ
 .legal{max-height:46vh;overflow:auto;font-size:13px;line-height:1.45;border:1px solid #e4e7ec;border-radius:10px;padding:4px 10px;margin-bottom:10px}.legal h4{margin:10px 0 2px}.legal p{margin:0}
 label.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0}label.chk input{width:auto;margin-top:3px}label.chk[hidden]{display:none}
 .legalfoot{display:block;text-align:center;margin-top:10px}
+
+/* ===== Görsel yenileme: marka, durum kartı, şoför ekranı, erişilebilirlik ===== */
+body{font-size:16px;line-height:1.35}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+.btn.warn{background:#c2410c}.tag.warn{color:#8a2e00}
+.btn.primary{color:#1a1200}
+/* giriş */
+img.logo{display:block;margin:0 auto;border-radius:24px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.tagline{margin:-6px 0 0;text-align:center;color:var(--pri);font-weight:700;font-size:16px}
+.login-card h1{letter-spacing:.2px}
+/* veli durum kartı */
+.statcard{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:var(--r);background:#eef1f6;border:2px solid #d0d5dd;transition:background .25s,border-color .25s}
+.statcard .si{font-size:30px;line-height:1}.statcard b{display:block;font-size:20px}.statcard small{color:var(--mut);font-size:15px}
+.statcard.go{background:#d9f5e5;border-color:var(--ok)}.statcard.go b{color:#14532d}
+.statcard.near{background:#fff3cd;border-color:var(--pri)}.statcard.near b{color:#6b4e00}
+.statcard.warn{background:#ffe3d1;border-color:var(--warn)}.statcard.warn b{color:#8a2e00}
+.statcard.ok{background:#d9f5e5;border-color:var(--ok)}
+body.night .statcard{background:#243050;border-color:#34426a}body.night .statcard.go{background:#143d27;border-color:var(--ok)}body.night .statcard.go b,body.night .statcard.ok b{color:#9be7b8}
+body.night .statcard.near{background:#3d3210;border-color:var(--pri)}body.night .statcard.near b{color:#ffd966}body.night .statcard.warn{background:#4a2410}body.night .statcard.warn b{color:#ffb98a}
+#pSheet.empty #pStat{display:none}
+.empty{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:14px 10px;color:var(--mut)}.empty .ei{font-size:44px}.empty b{color:var(--ink);font-size:18px}
+/* harita işaretçileri */
+.pn-pin{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;margin:2px 2px 0}
+.pn-pin span{transform:rotate(45deg);font-size:16px}
+/* şoför ekranı: büyük sıradaki öğrenci, belirgin ana düğme, sakin ikincil düğmeler */
+.next-top .nm{font-size:24px}.next-top .ad{font-size:15px}.kv b{font-size:26px}
+#dMainBtn{min-height:72px;font-size:21px}
+.small-row .btn{min-height:44px;font-size:13px;background:#eef1f6;font-weight:600}
+body.night .small-row .btn{background:#2b3652}
+/* sinyal/internet uyarı şeridi */
+.sigbar{position:fixed;left:0;right:0;top:0;z-index:120;background:#b42318;color:#fff;text-align:center;font-weight:800;font-size:16px;padding:calc(8px + var(--safe-t)) 12px 8px;animation:blink 1.2s infinite}.sigbar[hidden]{display:none}
+@keyframes blink{50%{background:#7a1a12}}
+/* ilk veri gelene dek iskelet */
+.sheet.loading>*{visibility:hidden}.sheet.loading{min-height:200px;position:absolute}
+.sheet.loading::before{content:"";position:absolute;left:14px;right:14px;top:26px;height:110px;border-radius:14px;background:linear-gradient(90deg,#eef1f6 25%,#f8f9fb 50%,#eef1f6 75%);background-size:200% 100%;animation:sk 1.2s infinite}
+body.night .sheet.loading::before{background:linear-gradient(90deg,#243050 25%,#2b3652 50%,#243050 75%);background-size:200% 100%}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.sigbar,.sheet.loading::before{animation:none}}
+[hidden]{display:none!important}
