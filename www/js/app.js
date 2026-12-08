@@ -209,6 +209,7 @@
     bind() {
       $('dMainBtn').onclick = () => (App.doc && App.doc.trip ? this.confirmEnd() : this.chooseMode());
       $('dStudents').onclick = () => this.studentsModal();
+      $('dRoute').onclick = () => this.routeModal();
       $('dSettings').onclick = () => this.settingsModal();
       $('dSim').onclick = () => this.toggleSim();
       $('dRecenter').onclick = () => this.map.recenterOnVehicle();
@@ -328,28 +329,93 @@
       if (!doc.trip) return [];
       return C.routeStudents(doc, doc.trip.mode).filter((s) => (doc.trip.mode === 'morning' ? ['waiting', 'arrived'].includes(s.stopState) : s.stopState === 'picked'));
     },
+    /** Rota sırası tercihi: 'saved' = önceki seferin (gün) sırası, 'nearest' = araca en yakın öğrenciden başla.
+        Tercih yoksa: kayıtlı sıra varsa o, yoksa en yakından. */
+    routeMode(doc) {
+      const pref = localStorage.getItem('pinhan.routemode'), mode = doc.trip ? doc.trip.mode : 'morning';
+      const has = !!((doc.savedOrder || {})[mode] || { ids: [] }).ids.length;
+      return has && pref !== 'nearest' ? 'saved' : 'nearest';
+    },
+    /** Duraklar için sıralama: {ordered:[stop], why:'saved'|'nearest'} — rota servisinden bağımsız (ağ yok → yine çalışır). */
+    async orderStops(doc, origin, stops, dest, mode) {
+      const byId = new Map(stops.map((s) => [s.id, s])), saved = ((doc.savedOrder || {})[mode] || { ids: [] }).ids;
+      if (this.routeMode(doc) === 'saved') {
+        const first = saved.filter((id) => byId.has(id)).map((id) => byId.get(id)), rest = stops.filter((s) => !saved.includes(s.id)); // yeni öğrenciler sona, en yakın komşu sırasıyla
+        return { ordered: first.concat(U.nearestOrder(first.length ? first[first.length - 1] : origin, rest)), why: 'saved' };
+      }
+      const near = U.nearestOrder(origin, stops)[0], rest = stops.filter((s) => s.id !== near.id); // araca en yakın öğrenciyle başla, kalanı en kısa tura göre
+      let tail = [];
+      if (rest.length) { try { tail = (await PN.Maps.route(near, rest, dest)).order.map((id) => byId.get(id)); } catch (e) { tail = U.nearestOrder(near, rest); } }
+      return { ordered: [near, ...tail], why: 'nearest' };
+    },
     async computeRoute(force) {
       const doc = App.doc; if (!doc || !doc.trip || this.routing) return;
       const rem = this.remaining(doc), mode = doc.trip.mode, school = doc.vehicle.school;
-      const key = mode + ':' + rem.map((s) => s.id).sort().join(',');
+      const key = mode + ':' + this.routeMode(doc) + ':' + rem.map((s) => s.id).sort().join(',');
       if (!force && key === this.routeKey) return;
       this.routing = true; this.routeKey = key;
       try {
         const origin = doc.live ? { lat: doc.live.lat, lng: doc.live.lng } : { lat: school.lat, lng: school.lng };
-        const stops = rem.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng }));
+        const stops = rem.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng })), dest = mode === 'morning' ? { lat: school.lat, lng: school.lng } : null;
         let order, path;
         if (!stops.length) { order = []; path = mode === 'morning' ? [origin, school] : []; }
         else {
-          try { const r = await PN.Maps.route(origin, stops, mode === 'morning' ? { lat: school.lat, lng: school.lng } : null); order = r.order; path = r.path; }
-          catch (e) { // Directions yok → en yakın komşu yedeği
-            const o = U.nearestOrder(origin, stops); order = o.map((s) => s.id);
-            path = [origin, ...o].concat(mode === 'morning' ? [school] : []);
-          }
+          const { ordered } = await this.orderStops(doc, origin, stops, dest, mode);
+          order = ordered.map((s) => s.id);
+          const straight = [origin, ...ordered].concat(dest ? [school] : []);
+          // sıra hemen yazılır (rota servisi yavaş/yok olsa da ekran doğru sırayı gösterir); gerçek yol çizgisi gelince güncellenir
+          await B.op(App.sess, 'setRoute', { routePolyline: U.encodePath(straight), order }); App.doc = await B.state(App.sess); this.renderNext(App.doc);
+          try { path = (await PN.Maps.routeOrdered(origin, ordered, dest)).path; } // sırayla gerçek yol çizgisi
+          catch (e) { path = straight; } // rota servisi yok → düz çizgi
         }
         this.routePath = path;
         await B.op(App.sess, 'setRoute', { routePolyline: U.encodePath(path), order });
         App.doc = await B.state(App.sess);
       } finally { this.routing = false; }
+    },
+
+    /** "Rota": sıra tercihi + okula kadar tüm duraklar (mesafe/süre) ve yol tarifi düğmeleri. */
+    routeModal() {
+      const draw = () => {
+        const doc = App.doc, t = doc.trip, mode = t ? t.mode : 'morning', school = doc.vehicle.school, body = $('mBody');
+        const saved = ((doc.savedOrder || {})[mode] || { ids: [], ts: 0 }), cur = this.routeMode(doc), isDriver = App.sess.role === 'driver';
+        const from = doc.live || (mode === 'morning' ? null : school);
+        let list;
+        if (t) list = (t.order || []).map((id) => doc.students.find((s) => s.id === id)).filter((s) => s && this.remaining(doc).some((r) => r.id === s.id));
+        else { // sefer yokken önizleme: kayıtlı sıra (yoksa listedeki sıra)
+          const sv = saved.ids.map((id) => doc.students.find((s) => s.id === id)).filter(Boolean);
+          list = cur === 'saved' ? sv.concat(doc.students.filter((s) => !saved.ids.includes(s.id))) : doc.students.slice();
+          list = list.filter((s) => C.hasLoc(s) && !C.isAbsent(s, mode));
+        }
+        let prev = from, total = 0, secs = 0;
+        const rows = list.map((s, i) => {
+          const d = prev ? U.roadDist(prev, s) : null, e = d != null ? U.etaSec(d, 30) : null;
+          if (d != null) { total += d; secs += e; } prev = s;
+          return `<div class="card"><div class="top"><div style="flex:1"><div class="nm">${i + 1}. ${U.esc(s.name)} <small>${U.esc(s.cls || '')}</small></div>
+            <small>${U.esc(s.address || 'Adres yok')}</small></div><div style="text-align:right"><b>${d != null ? U.fmtDist(d) : '—'}</b><br><small>${e != null ? '~' + U.fmtEta(e) : ''}</small></div></div>
+            <div class="btnrow"><button class="btn sm" data-nav="${s.id}">🧭 Yol tarifi</button></div></div>`;
+        }).join('');
+        let sch = '';
+        if (mode === 'morning') {
+          const d = prev ? U.roadDist(prev, school) : null; if (d != null) { total += d; secs += U.etaSec(d, 30); }
+          sch = `<div class="card"><div class="top"><div style="flex:1"><div class="nm">🏫 ${U.esc(school.name)}</div><small>Son durak: okul</small></div><div style="text-align:right"><b>${d != null ? U.fmtDist(d) : '—'}</b></div></div>
+            <div class="btnrow"><button class="btn sm" data-nav="school">🧭 Okula yol tarifi</button></div></div>`;
+        }
+        const when = saved.ts ? new Date(saved.ts).toLocaleDateString('tr-TR') : '';
+        body.innerHTML = (isDriver ? `<div class="btnrow"><button class="btn sm ${cur === 'saved' ? 'primary' : ''}" data-mode="saved" ${saved.ids.length ? '' : 'disabled'}>📋 Önceki sıra${when ? ' (' + when + ')' : ''}</button>
+            <button class="btn sm ${cur === 'nearest' ? 'primary' : ''}" data-mode="nearest">📍 Araca en yakından başla</button></div>
+            <small>${cur === 'saved' ? 'Önceki seferdeki ' + (mode === 'morning' ? 'alış' : 'teslim') + ' sırası kullanılıyor; yeni öğrenciler sona eklenir.' : 'Araç konumuna en yakın öğrenciden başlanır, kalan öğrenciler en kısa yola göre sıralanır.'}</small>` : '')
+          + `<b>${t ? 'Sıradaki duraklar' : 'Sefer önizlemesi'} · ${list.length} öğrenci${mode === 'morning' ? ' + okul' : ''}</b>
+          <small>Toplam yaklaşık ${U.fmtDist(total)} · ~${U.fmtEta(secs)} (tahmini)</small>` + (rows + sch || '<p>Gösterilecek durak yok.</p>');
+      };
+      UI.modal('Rota', '', (b) => {
+        draw();
+        b.onclick = async (e) => {
+          const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]');
+          if (m && !m.disabled) { localStorage.setItem('pinhan.routemode', m.dataset.mode); this.routeKey = ''; if (App.doc.trip) await this.computeRoute(true); draw(); }
+          if (n) { const doc = App.doc, st = n.dataset.nav === 'school' ? doc.vehicle.school : doc.students.find((s) => s.id === n.dataset.nav); if (st) this.navigate(st); }
+        };
+      });
     },
 
     /* --- ekran --- */

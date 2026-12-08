@@ -326,6 +326,40 @@ class AccessRequests(unittest.TestCase):
         srv._REQ_HITS.clear()
 
 
+class RouteMemory(unittest.TestCase):
+    def test_order_saved_for_next_day(self):
+        srv.init_db(); srv.seed(demo=True)
+        c = srv.app.test_client()
+        dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        op(dt, "importStudents", replace=True, students=[{"name": "K%d" % i, "parentName": "V", "parentPhone": "0532111000%d" % i, "lat": 39.9 + i / 100, "lng": 32.8} for i in range(6)])
+        ids = [s["id"] for s in S(dt)["students"]]; self.assertEqual(len(ids), 6)
+        con = srv.sqlite3.connect(srv.DB_PATH); con.execute("DELETE FROM route_memory"); con.commit(); con.close()
+        self.assertEqual(S(dt)["savedOrder"], {})
+        op(dt, "startTrip", mode="morning"); op(dt, "pushLocation", lat=39.91, lng=32.82, speed=20, bearing=0)
+        order = [ids[3], ids[0], ids[5]]  # sürücü kendi sırasıyla alır
+        for i in order: op(dt, "stopAction", id=i, action="picked")
+        op(dt, "dropAllAtSchool"); op(dt, "endTrip")
+        so = S(dt)["savedOrder"]; self.assertEqual(so["morning"]["ids"], order); self.assertNotIn("evening", so)
+        con = srv.sqlite3.connect(srv.DB_PATH); stops = __import__("json").loads(con.execute("SELECT stops FROM route_memory WHERE mode='morning'").fetchone()[0]); con.close()
+        self.assertEqual((stops[0]["lat"], stops[0]["lng"]), (39.91, 32.82))  # aracın öğrenciyi aldığı gerçek konum kaydedilir
+        # ikinci sefer: işlem yapılmadan biterse eski sıra korunur; yeni sıra eskisinin yerini alır
+        op(dt, "startTrip", mode="morning"); op(dt, "endTrip"); self.assertEqual(S(dt)["savedOrder"]["morning"]["ids"], order)
+        op(dt, "startTrip", mode="morning")
+        for i in [ids[1], ids[2]]: op(dt, "stopAction", id=i, action="picked")
+        op(dt, "endTrip"); self.assertEqual(S(dt)["savedOrder"]["morning"]["ids"], [ids[1], ids[2]])
+        # akşam: teslim sırası ayrı tutulur
+        op(dt, "startTrip", mode="evening")
+        for i in [ids[4], ids[0]]: op(dt, "stopAction", id=i, action="dropped")
+        op(dt, "endTrip"); so = S(dt)["savedOrder"]; self.assertEqual((so["evening"]["ids"], so["morning"]["ids"]), ([ids[4], ids[0]], [ids[1], ids[2]]))
+        # veliye gönderilmez
+        pt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000011"}).get_json()["token"]
+        self.assertNotIn("savedOrder", S(pt))
+        # tümünü sil → kayıt temizlenir
+        op(dt, "deleteAllStudents"); self.assertEqual(S(dt)["savedOrder"], {})
+
+
 class SeedAndDeleteAll(unittest.TestCase):
     def test_empty_seed(self):
         import os, sqlite3, tempfile
