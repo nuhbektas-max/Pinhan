@@ -114,27 +114,61 @@
     UI.closeModal(); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
     Driver.teardown(); Admin.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Admin.map, $('dMe')); stopMe(Parent.map, $('pMe'));
-    PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login');
+    PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login'); if (remote() && pending()) pollReq();
   }
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
     const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
     UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
     App.unsub = B.subscribe(sess, (doc, err) => {
-      if (err) { if (/bulunamad|kayıtlı/i.test(err.message)) return logout(); return; }
+      if (err) { if (/bulunamad|kayıtlı|kaldırıldı|geçersiz/i.test(err.message)) return logout(); return; }
       App.doc = doc; M.render(doc);
     });
   }
-  let adminMode = PN.ROLE === 'admin';
-  function setMode(on) {
-    adminMode = on; $('adminFields').hidden = !on; $('phoneRow').hidden = on; $('inviteRow').hidden = on || B.name !== 'remote'; // davet kodu yalnız sunucu modunda
-    $('btnMode').textContent = on ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
-    $('btnMode').hidden = !!PN.ROLE && PN.ROLE !== 'admin'; // şoför/veli uygulamalarında yönetici girişi yok
+  /* Giriş ekranı: 'login' (telefon + davet kodu) | 'req' (erişim iste) | 'admin' (kullanıcı adı/şifre) */
+  const REQ_KEY = 'pinhan.req';
+  let view = PN.ROLE === 'admin' ? 'admin' : 'login', pollTimer = null;
+  const remote = () => B.name === 'remote';
+  function setView(v) {
+    view = v;
+    $('adminFields').hidden = v !== 'admin'; $('phoneRow').hidden = v === 'admin';
+    $('inviteRow').hidden = v !== 'login' || !remote(); $('reqFields').hidden = v !== 'req';
+    $('btnLogin').textContent = v === 'req' ? 'Talebi Gönder' : 'Giriş Yap';
+    $('btnReq').hidden = !remote() || v === 'admin' || !!PN.ROLE; $('btnReq').textContent = v === 'req' ? '← Girişe dön' : '📝 Erişim iste (yeni kullanıcı)';
+    $('btnMode').textContent = v === 'admin' ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
+    $('btnMode').hidden = !!PN.ROLE && PN.ROLE !== 'admin'; // rolü sabit APK'larda yönetici girişi yalnız yönetici sürümünde
+    $('loginErr').textContent = '';
   }
-  setMode(adminMode);
+  const pending = () => { try { return JSON.parse(localStorage.getItem(REQ_KEY)); } catch (e) { return null; } };
+  function showWait(msg, bad) { const w = $('reqWait'); w.hidden = !msg; w.textContent = msg || ''; w.style.borderColor = bad ? '#d92d20' : ''; w.style.color = '#1d2939'; }
+  function stopPoll() { clearTimeout(pollTimer); pollTimer = null; }
+  async function pollReq() {
+    stopPoll(); const r = pending(); if (!r || App.sess) return;
+    try {
+      const st = await B.requestStatus(r.code, r.phone, r.key);
+      if (st.status === 'approved') { localStorage.removeItem(REQ_KEY); showWait(''); return doLogin(r.code, r.phone, null, r.key); }
+      if (st.status === 'rejected') { localStorage.removeItem(REQ_KEY); showWait('Talebiniz reddedildi' + (st.reason ? ': ' + st.reason : '') + '. Yeniden talep edebilirsiniz.', true); return; }
+      if (st.status === 'none') { localStorage.removeItem(REQ_KEY); showWait(''); return; }
+      showWait('⏳ Talebiniz yöneticiye iletildi. Onaylanınca uygulama otomatik açılacak (' + r.phone + ').');
+    } catch (e) { /* ağ yok: tekrar dene */ }
+    pollTimer = setTimeout(pollReq, 4000);
+  }
+  async function doRequest() {
+    $('loginErr').textContent = '';
+    try {
+      const phone = $('inPhone').value, code = $('inCode').value.trim().toUpperCase();
+      const r = await B.requestAccess(code, phone, $('rqName').value, $('rqRole').value);
+      localStorage.setItem(REQ_KEY, JSON.stringify({ code, phone, key: r.key }));
+      setView('login'); pollReq();
+    } catch (e) { $('loginErr').textContent = e.message; }
+  }
+  setView(view);
+  if (remote() && pending()) { const r = pending(); $('inCode').value = r.code; $('inPhone').value = r.phone; pollReq(); }
   if (PN.LOCAL) { const d = $('demoBox'); if (d) d.hidden = true; } // gerçek kimlik bilgileri varsa demo hesapları gizli
-  $('btnMode').onclick = () => setMode(!adminMode);
-  $('btnLogin').onclick = () => (adminMode ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value }) : doLogin($('inCode').value, $('inPhone').value, null, $('inInvite').value));
+  $('btnMode').onclick = () => setView(view === 'admin' ? 'login' : 'admin');
+  $('btnReq').onclick = () => setView(view === 'req' ? 'login' : 'req');
+  $('btnLogin').onclick = () => (view === 'admin' ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value })
+    : view === 'req' ? doRequest() : doLogin($('inCode').value, $('inPhone').value, null, $('inInvite').value));
   ['inPhone', 'inInvite', 'inPass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); }));
   document.querySelectorAll('.chip[data-code]').forEach((c) => c.onclick = () => doLogin(c.dataset.code, c.dataset.phone));
   $('backendInfo').textContent = B.name === 'local'
@@ -427,7 +461,11 @@
     usersModal() {
       const draw = () => {
         const inv = (App.doc.invites || []), ROLE = { driver: '👨‍✈️ Şoför', parent: '👪 Veli' };
-        const html = `<small>Kişiyi tanımlayın, çıkan 6 haneli kodu ona iletin. Kişi uygulamayı kurup servis kodu + telefon + bu kodla girer. Silerseniz erişimi hemen kapanır.</small>
+        const reqs = (App.doc.accessRequests || []).map((q) => `<div class="card rq"><div class="top"><div style="flex:1"><div class="nm">📝 ${U.esc(q.name)}</div>
+            <small>${U.esc(q.phone)} · ${U.fmtTime(q.ts)}</small></div>
+            <div><select data-role="${q.id}"><option value="parent" ${q.role === 'parent' ? 'selected' : ''}>👪 Veli</option><option value="driver" ${q.role === 'driver' ? 'selected' : ''}>👨‍✈️ Şoför</option></select></div></div>
+            <div class="btnrow"><button class="btn sm ok" data-ok="${q.id}">✅ Onayla</button><button class="btn sm bad" data-no="${q.id}">✖ Reddet</button></div></div>`).join('');
+        const html = (reqs ? '<b>Bekleyen erişim talepleri</b>' + reqs : '') + `<small>Kişi uygulamadan "Erişim iste" ile talep eder; siz görevini (şoför/veli) seçip onaylarsınız. İsterseniz kişiyi aşağıdan kendiniz de tanımlayıp 6 haneli kodu iletebilirsiniz. Silerseniz erişim hemen kapanır.</small>
           <div class="card"><div class="grid2"><label>Görev<select id="uRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option></select></label>
           <label>Ad soyad<input id="uName" placeholder="Ad Soyad"></label></div>
           <label>Telefon<input id="uPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
@@ -440,6 +478,14 @@
         body.querySelector('#uAdd').onclick = async () => {
           try { await this.op('addInvite', { role: body.querySelector('#uRole').value, name: body.querySelector('#uName').value, phone: body.querySelector('#uPhone').value }); UI.toast('Tanımlandı — kodu kişiye iletin', 'ok'); await refresh(); } catch (e) { /* this.op uyardı */ }
         };
+        body.querySelectorAll('button[data-ok]').forEach((bt) => bt.onclick = async () => {
+          try { await this.op('approveAccess', { id: bt.dataset.ok, role: body.querySelector('select[data-role="' + bt.dataset.ok + '"]').value }); UI.toast('Onaylandı — kişi uygulamaya girebilir', 'ok'); await refresh(); } catch (e) { /* this.op uyardı */ }
+        });
+        body.querySelectorAll('button[data-no]').forEach((bt) => bt.onclick = async () => {
+          const reason = prompt('Red sebebi (isteğe bağlı):', '');
+          if (reason === null) return;
+          try { await this.op('rejectAccess', { id: bt.dataset.no, reason }); await refresh(); } catch (e) { /* this.op uyardı */ }
+        });
         body.querySelectorAll('button[data-id]').forEach((bt) => bt.onclick = async () => {
           if (!confirm('Bu kullanıcının erişimi kapatılsın mı?')) return;
           try { await this.op('removeInvite', { id: bt.dataset.id }); await refresh(); } catch (e) { /* this.op uyardı */ }
@@ -464,7 +510,7 @@
         <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
         ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
-        ${App.sess.role === 'admin' && B.name === 'remote' ? '<button class="btn" id="sUsers">👥 Şoför ve veli tanımla (davet kodu)</button>' : ''}
+        ${App.sess.role === 'admin' && B.name === 'remote' ? '<button class="btn" id="sUsers">👥 Kullanıcılar ve erişim talepleri' + ((doc.accessRequests || []).length ? ' (' + doc.accessRequests.length + ' bekliyor)' : '') + '</button>' : ''}
         ${B.name === 'local' ? '<button class="btn" id="sReset">♻ Demo verisini sıfırla</button>' : ''}
         <button class="btn bad" id="sOut">Çıkış Yap</button>`, (b) => {
         const speed = doc.events.filter((e) => e.type === 'speed').slice(-8).reverse();
@@ -524,6 +570,7 @@
           (s ? `<span>Sıradaki: <b>${U.esc(s.name)}</b>${d != null ? ' · ' + U.fmtDist(d) + ' · ~' + U.fmtEta(U.etaSec(d, doc.live.speed)) : ''}</span>` : '<span>Tüm duraklar tamamlandı.</span>');
         if (!doc.live) html += '<span class="tag warn">Konum bekleniyor</span>';
       }
+      if ((doc.accessRequests || []).length) html += `<span class="tag warn">📝 ${doc.accessRequests.length} erişim talebi bekliyor (Ayarlar → Kullanıcılar)</span>`;
       if (pend) html += `<span class="tag warn">📍 ${pend} konum onayı bekliyor (Öğrenciler)</span>`;
       el.className = 'next-card' + (t ? '' : ' empty'); el.innerHTML = html;
       act.innerHTML = ''; const b = document.createElement('button'); b.className = 'btn'; b.textContent = '📋 Olaylar ve Günlük';

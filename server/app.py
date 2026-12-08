@@ -214,6 +214,11 @@ def build_state(v, a):
     if a["role"] == "admin":
         out["invites"] = [{"id": r["id"], "phone": r["phone"], "role": r["role"], "name": r["name"], "code": r["code"], "lastLogin": r["last_login"]}
                           for r in d.execute("SELECT * FROM invites WHERE vehicle_id=? ORDER BY role, name, created", (v["id"],))]
+        for i in out["invites"]:
+            if len(i["code"]) != 6:  # talep onayıyla açılanların anahtarı cihazdadır; yöneticiye gösterilmez
+                i["code"] = ""
+        out["accessRequests"] = [{"id": r["id"], "phone": r["phone"], "name": r["name"], "role": r["role"], "ts": r["ts"]}
+                                 for r in d.execute("SELECT * FROM access_requests WHERE vehicle_id=? AND status='pending' ORDER BY ts", (v["id"],))]
     if a["role"] != "parent":  # yönetici bilgisi veliye gitmez
         out["vehicle"]["adminName"], out["vehicle"]["adminPhone"] = v["admin_name"], v["admin_phone"]
     return out
@@ -563,6 +568,14 @@ def op_setSettings(v, a, args):
                   (sc.get("name") or v["school_name"], float(sc["lat"]), float(sc["lng"]), v["id"]))
 
 
+def _new_invite(v, phone, role, name, code):
+    d = db()
+    d.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES (?,?,?,?,?,?,?)",
+              ("i" + secrets.token_hex(5), v["id"], phone, role, name, code, now_ms()))
+    if role == "driver":  # veliler şoför adını/telefonunu görür
+        d.execute("UPDATE vehicles SET driver_phone=?, driver_name=? WHERE id=?", (phone, name or v["driver_name"], v["id"]))
+
+
 def op_addInvite(v, a, args):
     """Yönetici bir şoför/veli tanımlar; 6 haneli davet kodu üretilir (kullanıcıya yönetici iletir)."""
     need(a["role"] == "admin", "Yalnızca yönetici kullanıcı tanımlayabilir")
@@ -574,10 +587,30 @@ def op_addInvite(v, a, args):
     d = db()
     if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
         raise ApiError("Bu numara zaten tanımlı. Önce eski kaydı silin.")
-    d.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES (?,?,?,?,?,?,?)",
-              ("i" + secrets.token_hex(5), v["id"], phone, role, name, f"{secrets.randbelow(10**6):06d}", now_ms()))
-    if role == "driver":  # veliler şoför adını/telefonunu görür
-        d.execute("UPDATE vehicles SET driver_phone=?, driver_name=? WHERE id=?", (phone, name or v["driver_name"], v["id"]))
+    d.execute("DELETE FROM access_requests WHERE vehicle_id=? AND phone=?", (v["id"], phone))  # aynı numaranın bekleyen talebi varsa yerini alır
+    _new_invite(v, phone, role, name, f"{secrets.randbelow(10**6):06d}")
+
+
+def op_approveAccess(v, a, args):
+    """Yönetici erişim talebini onaylar; görevi (şoför/veli) yönetici belirler."""
+    need(a["role"] == "admin", "Yalnızca yönetici onaylayabilir")
+    d = db()
+    r = d.execute("SELECT * FROM access_requests WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"])).fetchone()
+    if not r:
+        raise ApiError("Talep bulunamadı.", 404)
+    role = args.get("role") or r["role"]
+    if role not in ("driver", "parent"):
+        raise ApiError("Görev şoför veya veli olmalı.")
+    if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], r["phone"])).fetchone():
+        raise ApiError("Bu numara zaten tanımlı.")
+    d.execute("DELETE FROM access_requests WHERE id=?", (r["id"],))
+    _new_invite(v, r["phone"], role, r["name"], r["key"])  # giriş kodu = talep edenin cihazındaki anahtar
+
+
+def op_rejectAccess(v, a, args):
+    need(a["role"] == "admin", "Yalnızca yönetici reddedebilir")
+    db().execute("UPDATE access_requests SET status='rejected', reason=? WHERE id=? AND vehicle_id=?",
+                 (str(args.get("reason") or "").strip()[:200], args.get("id"), v["id"]))
 
 
 def op_removeInvite(v, a, args):
@@ -647,6 +680,54 @@ def login():
     db().execute("UPDATE invites SET last_login=? WHERE id=?", (now_ms(), r["id"]))
     db().commit()
     return jsonify(code=code, phone=phone, role=r["role"], token=sign(code, phone, r["role"]))
+
+
+_REQ_HITS = {}  # ip -> [zaman damgaları]  (talep sel baskınına karşı)
+
+
+@app.post("/api/request")
+def request_access():
+    """Kimliksiz: kullanıcı uygulamadan erişim ister. Yanıttaki anahtar yalnızca talep edenin cihazında saklanır."""
+    b = request.get_json(silent=True) or {}
+    code, phone, role = str(b.get("code", "")).strip().upper(), norm_phone(b.get("phone")), b.get("role")
+    name = str(b.get("name") or "").strip()[:80]
+    hits = [t for t in _REQ_HITS.get(request.remote_addr, []) if t > time.time() - 3600]
+    if len(hits) >= 10:
+        raise ApiError("Çok fazla talep; biraz sonra tekrar deneyin.", 429)
+    d = db()
+    v = d.execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
+    if not v or len(phone) < 10 or role not in ("driver", "parent") or not name:
+        raise ApiError("Servis kodu, ad, telefon ve görevi eksiksiz girin.", 400)
+    if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
+        raise ApiError("Bu numara zaten tanımlı. Yöneticiden davet kodunu isteyin veya kaydın silinmesini isteyin.", 409)
+    old = d.execute("SELECT * FROM access_requests WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone()
+    if old and old["status"] == "pending":
+        raise ApiError("Bu numara için talep zaten bekliyor. Yöneticinin onayını bekleyin.", 409)
+    if d.execute("SELECT COUNT(*) FROM access_requests WHERE vehicle_id=? AND status='pending'", (v["id"],)).fetchone()[0] >= 100:
+        raise ApiError("Bekleyen talep sayısı sınırda; yöneticiye ulaşın.", 429)
+    _REQ_HITS[request.remote_addr] = hits + [time.time()]
+    key = secrets.token_hex(16)
+    d.execute("DELETE FROM access_requests WHERE vehicle_id=? AND phone=?", (v["id"], phone))
+    d.execute("INSERT INTO access_requests (id, vehicle_id, phone, name, role, key, ts) VALUES (?,?,?,?,?,?,?)",
+              ("q" + secrets.token_hex(5), v["id"], phone, name, role, key, now_ms()))
+    d.commit()
+    return jsonify(status="pending", key=key)
+
+
+@app.post("/api/request_status")
+def request_status():
+    b = request.get_json(silent=True) or {}
+    code, phone, key = str(b.get("code", "")).strip().upper(), norm_phone(b.get("phone")), str(b.get("key", ""))
+    d = db()
+    v = d.execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
+    if not v or not key:
+        return jsonify(status="none")
+    if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=? AND code=?", (v["id"], phone, key)).fetchone():
+        return jsonify(status="approved")
+    r = d.execute("SELECT * FROM access_requests WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone()
+    if r and hmac.compare_digest(r["key"], key):
+        return jsonify(status=r["status"], reason=r["reason"])
+    return jsonify(status="none")
 
 
 @app.get("/api/state")

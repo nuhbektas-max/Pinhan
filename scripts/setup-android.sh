@@ -33,34 +33,30 @@ if lines:
 print('Manifest güncellendi:', len(lines), 'satır eklendi')
 PY
 
-# Üç ayrı uygulama (flavor): veli / sofor / yonetici — farklı paket adı, ad ve (assets üzerinden) sabit rol
-declare -A FNAME=( [veli]="Servis Veli" [sofor]="Servis Şoför" [yonetici]="Servis Yönetici" )
-declare -A FROLE=( [veli]="parent" [sofor]="driver" [yonetici]="admin" )
-for f in veli sofor yonetici; do
-  mkdir -p "android/app/src/$f/assets/public/js" "android/app/src/$f/res/values"
-  printf "window.PN = window.PN || {};\nPN.ROLE = '%s';\n" "${FROLE[$f]}" > "android/app/src/$f/assets/public/js/role.js"
-  cat > "android/app/src/$f/res/values/strings.xml" <<XML
+# Tek uygulama (flavor "servis"): rol sunucudan gelir (yönetici tanımlar/onaylar); eski rol flavor'ları temizlenir
+rm -rf android/app/src/veli android/app/src/sofor android/app/src/yonetici
+mkdir -p android/app/src/servis/res/values
+cat > android/app/src/servis/res/values/strings.xml <<XML
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">${FNAME[$f]}</string>
-    <string name="title_activity_main">${FNAME[$f]}</string>
+    <string name="app_name">Okul Servisi</string>
+    <string name="title_activity_main">Okul Servisi</string>
 </resources>
 XML
-done
 python3 - android/app/build.gradle <<'PY'
-import sys
+import re, sys
 p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-if 'productFlavors' not in s:
-    block = """    flavorDimensions "rol"
+block = """    flavorDimensions "uygulama"
     productFlavors {
-        veli     { dimension "rol"; applicationId "tr.okulservisi.veli" }
-        sofor    { dimension "rol"; applicationId "tr.okulservisi.sofor" }
-        yonetici { dimension "rol"; applicationId "tr.okulservisi.yonetici" }
+        servis { dimension "uygulama"; applicationId "tr.okulservisi.takip" }
     }
 """
+if 'productFlavors' in s:
+    s = re.sub(r'    flavorDimensions[^\n]*\n    productFlavors \{.*?\n    \}\n', block, s, count=1, flags=re.S)
+else:
     s = s.replace('    buildTypes {', block + '    buildTypes {', 1)
-    open(p, 'w', encoding='utf-8').write(s)
-    print('build.gradle: veli/sofor/yonetici flavor eklendi')
+open(p, 'w', encoding='utf-8').write(s)
+print('build.gradle: tek "servis" flavor')
 PY
 
 # Release imzası: keystore.properties varsa (scripts/release-android.sh üretir) release derlemesi onunla imzalanır

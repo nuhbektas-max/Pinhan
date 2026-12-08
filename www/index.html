@@ -16,7 +16,7 @@
   <div class="login-card">
     <div class="logo">🚌</div>
     <h1 id="appTitle">Okul Servisi Takip</h1>
-    <p class="sub">Servis kodu, telefon numaranız ve yöneticinizin verdiği davet koduyla giriş yapın.</p>
+    <p class="sub">Yeni kullanıcıysanız "Erişim iste"ye basın; yönetici onaylayınca giriş otomatik olur. Davet kodunuz varsa aşağıya girin.</p>
     <label>Servis Kodu<input id="inCode" autocomplete="off" autocapitalize="characters" placeholder="ANK-001"></label>
     <label id="phoneRow">Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
     <label id="inviteRow">Davet Kodu<input id="inInvite" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 haneli kod"></label>
@@ -24,7 +24,13 @@
       <label>Kullanıcı adı<input id="inUser" autocomplete="username" autocapitalize="none" placeholder="admin"></label>
       <label>Şifre<input id="inPass" type="password" autocomplete="current-password"></label>
     </div>
+    <div id="reqFields" hidden>
+      <label>Ad soyad<input id="rqName" autocomplete="name" placeholder="Ad Soyad"></label>
+      <label>Görev<select id="rqRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option></select></label>
+    </div>
+    <div id="reqWait" class="notice show" hidden></div>
     <button id="btnLogin" class="btn primary big">Giriş Yap</button>
+    <button id="btnReq" class="btn sm" type="button" hidden>📝 Erişim iste (yeni kullanıcı)</button>
     <button id="btnMode" class="btn sm" type="button">🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)</button>
     <div id="loginErr" class="err"></div>
     <div class="demo" id="demoBox">

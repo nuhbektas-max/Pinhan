@@ -281,6 +281,51 @@ class Invites(unittest.TestCase):
         srv._FAILS.clear()
 
 
+class AccessRequests(unittest.TestCase):
+    def test_request_approve(self):
+        srv.init_db(); srv.seed(demo=True); srv._REQ_HITS.clear(); srv._FAILS.clear()
+        c = srv.app.test_client()
+        con = srv.sqlite3.connect(srv.DB_PATH); con.execute("DELETE FROM invites"); con.execute("DELETE FROM access_requests"); con.commit(); con.close()
+        at = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000099"}).get_json()["token"]
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        R = lambda **b: c.post("/api/request", json=dict(code="ANK-001", **b))
+        ST = lambda ph, key: c.post("/api/request_status", json={"code": "ANK-001", "phone": ph, "key": key}).get_json()
+        self.assertEqual(R(phone="123", name="A", role="parent").status_code, 400)
+        self.assertEqual(R(phone="05447778899", name="A", role="admin").status_code, 400)  # görev: yalnız şoför/veli
+        self.assertEqual(R(phone="05447778899", name="", role="parent").status_code, 400)
+        self.assertEqual(c.post("/api/request", json={"code": "XXX", "phone": "05447778899", "name": "A", "role": "parent"}).status_code, 400)
+        r = R(phone="0544 777 88 99", name="Ayşe Veli", role="parent"); self.assertEqual(r.status_code, 200); key = r.get_json()["key"]
+        self.assertEqual(R(phone="05447778899", name="Başka", role="driver").status_code, 409)  # bekleyen talep varken ikincisi yok
+        self.assertEqual(ST("05447778899", key)["status"], "pending"); self.assertEqual(ST("05447778899", "yanlis")["status"], "none")
+        # onaysız giriş yok
+        L = lambda ph, k: c.post("/api/login", json={"code": "ANK-001", "phone": ph, "invite": k})
+        self.assertEqual(L("05447778899", key).status_code, 401)
+        req = S(at)["accessRequests"]; self.assertEqual((len(req), req[0]["name"], req[0]["role"]), (1, "Ayşe Veli", "parent"))
+        pt = L("05320000011", "x")  # yetkisiz denemeler
+        self.assertEqual(op(at, "approveAccess", id="yok").status_code, 404)
+        # reddet → talep eden sebebi görür, yeniden talep edebilir
+        op(at, "rejectAccess", id=req[0]["id"], reason="Tanımıyoruz")
+        self.assertEqual(ST("05447778899", key), {"status": "rejected", "reason": "Tanımıyoruz"})
+        self.assertEqual(S(at)["accessRequests"], [])
+        r = R(phone="05447778899", name="Ayşe Veli", role="parent"); key = r.get_json()["key"]
+        rid = S(at)["accessRequests"][0]["id"]
+        # yönetici görevi değiştirerek onaylar (veli → şoför)
+        self.assertEqual(op(at, "approveAccess", id=rid, role="driver").status_code, 200)
+        self.assertEqual(ST("05447778899", key)["status"], "approved")
+        lg = L("05447778899", key); self.assertEqual((lg.status_code, lg.get_json()["role"]), (200, "driver")); dt = lg.get_json()["token"]
+        self.assertNotIn("accessRequests", S(dt)); self.assertEqual(op(dt, "approveAccess", id=rid).status_code, 403)
+        inv = next(i for i in S(at)["invites"] if i["phone"] == "5447778899"); self.assertEqual(inv["code"], "")  # anahtar yöneticiye gösterilmez
+        self.assertEqual(R(phone="05447778899", name="A", role="parent").status_code, 409)  # artık tanımlı
+        # yönetici silerse erişim kapanır
+        op(at, "removeInvite", id=inv["id"]); self.assertEqual(c.get("/api/state", query_string={"token": dt}).status_code, 401)
+        self.assertEqual(ST("05447778899", key)["status"], "none")
+        # istek sınırı
+        for i in range(12): R(phone="05440000%03d" % i, name="X", role="parent")
+        self.assertEqual(R(phone="05449990000", name="X", role="parent").status_code, 429)
+        srv._REQ_HITS.clear()
+
+
 class SeedAndDeleteAll(unittest.TestCase):
     def test_empty_seed(self):
         import os, sqlite3, tempfile
