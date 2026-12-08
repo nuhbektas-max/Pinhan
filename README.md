@@ -122,3 +122,10 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 - Davet kodu 6 haneli; kilit mekanizması vardır. İsterseniz SMS OTP eklenebilir. Sunucuyu HTTPS arkasında çalıştırın.
 - APK'lar derlenip imzalandı ancak **gerçek bir cihazda/emülatörde denenmedi**; web arayüzü ve sunucu test edildi (`npm test`: 17 JS testi, `python3 -m unittest tests.test_server`: 4 test, tarayıcı duman testi). OSM sunucularına bu geliştirme ortamından erişilemediği için gerçek karo/rota/adres çağrıları testlerde sahte yanıtla denendi.
 - Eski `proposeLocation`/`resolveLocation` (konum önerisi + onay) arka uçta durur ama veli arayüzü artık `setHome` kullanır.
+
+## KVKK / sorumluluk beyanı
+
+- Metinler `www/js/legal.js` içindedir (aydınlatma, açık rıza, sorumluluk reddi). **Genel şablondur**: yayınlamadan önce `[SERVİS İŞLETMECİSİ ÜNVANI, ADRES, İLETİŞİM]` alanını doldurun ve hukuk danışmanına gösterin.
+- Herkes (yönetici, şoför, veli) ilk girişte kapatılamaz bir ekranda onaylar; "Reddet" çıkış yapar. Erişim talebinde onay kutusu zorunludur.
+- Sunucu onayı `consents` tablosunda (kim, sürüm, zaman, IP) tutar. Onaylanmamış oturuma kişisel veri **gönderilmez** ve işlem yapılamaz (403).
+- Metin değişince `legal.js` `VER` ile `server/app.py` `LEGAL_VERSION` birlikte artırılır → herkesten yeniden onay istenir.

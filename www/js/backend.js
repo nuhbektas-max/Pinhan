@@ -103,7 +103,7 @@ window.PN = window.PN || {};
     loginAdmin(code, username, password) {
       return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, username, password }) });
     },
-    requestAccess(code, phone, name, role) { return this._req('/api/request', { method: 'POST', body: JSON.stringify({ code, phone, name, role }) }); },
+    requestAccess(code, phone, name, role) { return this._req('/api/request', { method: 'POST', body: JSON.stringify({ code, phone, name, role, consent: true, legalVer: PN.Legal.VER }) }); },
     requestStatus(code, phone, key) { return this._req('/api/request_status', { method: 'POST', body: JSON.stringify({ code, phone, key }) }); },
     state(sess) { return this._req('/api/state?token=' + encodeURIComponent(sess.token)); },
     async photoBlob(sess, id) {

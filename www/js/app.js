@@ -62,7 +62,7 @@
       if (onMount) onMount($('mBody'));
       return $('mBody');
     },
-    closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; },
+    closeModal() { if (UI.locked) return; $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; },
     show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); },
     initials(n) { return (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase(); },
     avatar(s) {
@@ -135,13 +135,31 @@
     Driver.teardown(); Admin.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Admin.map, $('dMe')); stopMe(Parent.map, $('pMe'));
     PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login'); if (remote() && pending()) pollReq();
   }
+  /** Onaylanmamış kullanıcıya kapatılamaz KVKK/sorumluluk ekranı; "Reddet" çıkış yapar. */
+  let gateOpen = false;
+  function legalGate(ver) {
+    if (gateOpen) return; gateOpen = true;
+    UI.modal('KVKK ve Sorumluluk Beyanı', PN.Legal.html() + `<label class="chk"><input type="checkbox" id="lgOk"> <span>Aydınlatma metnini okudum; çocuğuma/bana ait verilerin ve konumun işlenmesine <b>açık rıza veriyorum</b> ve sorumluluk beyanını kabul ediyorum.</span></label>
+      <button class="btn ok big" id="lgYes" disabled>✅ Onaylıyorum</button><button class="btn sm" id="lgNo">Reddet ve çık</button>`, (b) => {
+      $('mClose').hidden = true; UI.locked = true;
+      const done = () => { gateOpen = false; UI.locked = false; $('mClose').hidden = false; };
+      b.querySelector('#lgOk').onchange = (e) => { b.querySelector('#lgYes').disabled = !e.target.checked; };
+      b.querySelector('#lgYes').onclick = async () => {
+        try { await B.op(App.sess, 'acceptLegal', { ver, accept: true }); done(); UI.closeModal(); UI.toast('Onayınız kaydedildi', 'ok'); const d = await B.state(App.sess); App.doc = d; ({ driver: Driver, admin: Admin, parent: Parent }[App.sess.role]).render(d); }
+        catch (e) { UI.toast(e.message, 'err'); }
+      };
+      b.querySelector('#lgNo').onclick = () => { done(); logout(); };
+    });
+  }
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
     const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
     UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
     App.unsub = B.subscribe(sess, (doc, err) => {
       if (err) { if (/bulunamad|kayıtlı|kaldırıldı|geçersiz/i.test(err.message)) return logout(); return; }
-      App.doc = doc; M.render(doc);
+      App.doc = doc;
+      if (doc.legal && !doc.legal.accepted) return legalGate(doc.legal.ver); // onaydan önce veri gelmez, ekran kilitli
+      M.render(doc);
     });
   }
   /* Giriş ekranı: 'login' (telefon + davet kodu) | 'req' (erişim iste) | 'admin' (kullanıcı adı/şifre) */
@@ -152,6 +170,7 @@
     view = v;
     $('adminFields').hidden = v !== 'admin'; $('phoneRow').hidden = v === 'admin';
     $('inviteRow').hidden = v !== 'login' || !remote(); $('reqFields').hidden = v !== 'req';
+    $('rqLegalRow').hidden = v !== 'req';
     $('btnLogin').textContent = v === 'req' ? 'Talebi Gönder' : 'Giriş Yap';
     $('btnReq').hidden = !remote() || v === 'admin' || !!PN.ROLE; $('btnReq').textContent = v === 'req' ? '← Girişe dön' : '📝 Erişim iste (yeni kullanıcı)';
     $('btnMode').textContent = v === 'admin' ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
@@ -174,6 +193,7 @@
   }
   async function doRequest() {
     $('loginErr').textContent = '';
+    if (!$('rqLegal').checked) { $('loginErr').textContent = 'Devam etmek için KVKK aydınlatma metni ve sorumluluk beyanını onaylayın.'; return; }
     try {
       const phone = $('inPhone').value, code = $('inCode').value.trim().toUpperCase();
       const r = await B.requestAccess(code, phone, $('rqName').value, $('rqRole').value);
@@ -184,6 +204,8 @@
   setView(view);
   if (remote() && pending()) { const r = pending(); $('inCode').value = r.code; $('inPhone').value = r.phone; pollReq(); }
   if (PN.LOCAL) { const d = $('demoBox'); if (d) d.hidden = true; } // gerçek kimlik bilgileri varsa demo hesapları gizli
+  const showLegal = (e) => { e.preventDefault(); UI.modal('KVKK ve Sorumluluk Beyanı', PN.Legal.html()); };
+  $('legalLink').onclick = showLegal; $('rqLegalLink').onclick = showLegal;
   $('btnMode').onclick = () => setView(view === 'admin' ? 'login' : 'admin');
   $('btnReq').onclick = () => setView(view === 'req' ? 'login' : 'req');
   $('btnLogin').onclick = () => (view === 'admin' ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value })

@@ -28,11 +28,13 @@
       <label>Ad soyad<input id="rqName" autocomplete="name" placeholder="Ad Soyad"></label>
       <label>Görev<select id="rqRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option></select></label>
     </div>
+    <label id="rqLegalRow" class="chk" hidden><input type="checkbox" id="rqLegal"> <span><a href="#" id="rqLegalLink">KVKK aydınlatma metni, açık rıza ve sorumluluk beyanını</a> okudum, onaylıyorum.</span></label>
     <div id="reqWait" class="notice show" hidden></div>
     <button id="btnLogin" class="btn primary big">Giriş Yap</button>
     <button id="btnReq" class="btn sm" type="button" hidden>📝 Erişim iste (yeni kullanıcı)</button>
     <button id="btnMode" class="btn sm" type="button">🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)</button>
     <div id="loginErr" class="err"></div>
+    <small class="legalfoot"><a href="#" id="legalLink">KVKK Aydınlatma Metni ve Sorumluluk Beyanı</a></small>
     <div class="demo" id="demoBox">
       <b>Demo hesapları</b>
       <button class="chip" data-role="driver" data-code="ANK-001" data-phone="05320000001">👨‍✈️ Şoför</button>
@@ -117,6 +119,7 @@
 <script src="js/maps.js"></script>
 <script src="js/location.js"></script>
 <script src="js/photo.js"></script>
+<script src="js/legal.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

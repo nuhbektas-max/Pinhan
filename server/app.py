@@ -178,6 +178,23 @@ def request_dict(r):
             "parentName": r["parent_name"], "parentPhone": r["phone"], "status": r["status"], "reason": r["reason"], "ts": r["ts"]}
 
 
+LEGAL_VERSION = "1"        # KVKK / sorumluluk metni değişince artır → herkesten yeniden onay istenir
+LEGAL_REQUIRED = True
+
+
+def _record_consent(vid, who, ip=""):
+    d = db()
+    d.execute("INSERT INTO consents (vehicle_id, who, ver, ts, ip) VALUES (?,?,?,?,?) "
+              "ON CONFLICT(vehicle_id, who) DO UPDATE SET ver=excluded.ver, ts=excluded.ts, ip=excluded.ip", (vid, who, LEGAL_VERSION, now_ms(), ip or ""))
+
+
+def legal_ok(v, a):
+    if not LEGAL_REQUIRED:
+        return True
+    r = db().execute("SELECT ver FROM consents WHERE vehicle_id=? AND who=?", (v["id"], a["phone"])).fetchone()
+    return bool(r and r["ver"] == LEGAL_VERSION)
+
+
 def build_state(v, a):
     d = db()
     students = [student_dict(r) for r in d.execute(STUDENT_SQL, (v["id"],))]
@@ -664,6 +681,13 @@ def op_unregisterPush(v, a, args):
     db().execute("DELETE FROM push_tokens WHERE token=? AND vehicle_id=? AND phone=?", (str(args.get("token") or ""), v["id"], a["phone"]))
 
 
+def op_acceptLegal(v, a, args):
+    """KVKK aydınlatma + açık rıza + sorumluluk beyanı onayı (sürümlü; metin değişince yeniden istenir)."""
+    if str(args.get("ver")) != LEGAL_VERSION or args.get("accept") is not True:
+        raise ApiError("Metinleri onaylamanız gerekir.")
+    _record_consent(v["id"], a["phone"], request.remote_addr)
+
+
 OPS = {k[3:]: f for k, f in list(globals().items()) if k.startswith("op_")}
 
 
@@ -720,6 +744,8 @@ def request_access():
     b = request.get_json(silent=True) or {}
     code, phone, role = str(b.get("code", "")).strip().upper(), norm_phone(b.get("phone")), b.get("role")
     name = str(b.get("name") or "").strip()[:80]
+    if LEGAL_REQUIRED and not (b.get("consent") is True and str(b.get("legalVer")) == LEGAL_VERSION):
+        raise ApiError("KVKK aydınlatma metni ve sorumluluk beyanını onaylamanız gerekir.", 400)
     hits = [t for t in _REQ_HITS.get(request.remote_addr, []) if t > time.time() - 3600]
     if len(hits) >= 10:
         raise ApiError("Çok fazla talep; biraz sonra tekrar deneyin.", 429)
@@ -739,6 +765,7 @@ def request_access():
     d.execute("DELETE FROM access_requests WHERE vehicle_id=? AND phone=?", (v["id"], phone))
     d.execute("INSERT INTO access_requests (id, vehicle_id, phone, name, role, key, ts) VALUES (?,?,?,?,?,?,?)",
               ("q" + secrets.token_hex(5), v["id"], phone, name, role, key, now_ms()))
+    _record_consent(v["id"], phone, request.remote_addr)
     d.commit()
     return jsonify(status="pending", key=key)
 
@@ -762,7 +789,15 @@ def request_status():
 @app.get("/api/state")
 def state():
     v, a = auth(request.args.get("token"))
-    return jsonify(build_state(v, a))
+    st = build_state(v, a)
+    ok = legal_ok(v, a)
+    st["legal"] = {"ver": LEGAL_VERSION, "accepted": ok}
+    if not ok:  # onaydan önce hiçbir kişisel veri gönderilmez
+        for k in ("students", "requests", "events"):
+            st[k] = []
+        st["trip"] = st["live"] = None
+        st.pop("invites", None); st.pop("accessRequests", None); st.pop("savedOrder", None)
+    return jsonify(st)
 
 
 @app.post("/api/op")
@@ -772,6 +807,8 @@ def op():
     fn = OPS.get(body.get("op"))
     if not fn:
         raise ApiError("Bilinmeyen işlem")
+    if body.get("op") not in ("acceptLegal", "registerPush", "unregisterPush") and not legal_ok(v, a):
+        raise ApiError("Önce KVKK aydınlatma metni ve sorumluluk beyanını onaylayın.", 403)
     try:
         fn(v, a, body.get("args") or {})
     except (KeyError, ValueError, TypeError) as e:

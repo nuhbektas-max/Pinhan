@@ -72,3 +72,6 @@ body.role-admin #dMainBtn,body.role-admin #dSim,body.role-admin #dRecenter{displ
 /* Velinin onaylı çocuğu yokken yalnızca kayıt/çocuk-ekle blokları görünür */
 #pSheet.empty .kid-head,#pSheet.empty .stats,#pSheet.empty #pMsg,#pSheet.empty .row,#pSheet.empty .extra{display:none}
 #pAdd{margin:6px 0}
+.legal{max-height:46vh;overflow:auto;font-size:13px;line-height:1.45;border:1px solid #e4e7ec;border-radius:10px;padding:4px 10px;margin-bottom:10px}.legal h4{margin:10px 0 2px}.legal p{margin:0}
+label.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0}label.chk input{width:auto;margin-top:3px}label.chk[hidden]{display:none}
+.legalfoot{display:block;text-align:center;margin-top:10px}
