@@ -9,3 +9,5 @@ keystore.properties
 dist/
 *.jks
 *.keystore
+www/js/local.config.js
+server/.env

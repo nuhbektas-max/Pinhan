@@ -10,6 +10,12 @@ Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli**
 
 **Öğrenci listesi boş başlar.** Veli kendi çocuğunu ve ev adresini ekler, **şoför/yönetici onaylar** (bkz. "Öğrenci kaydı"); isterseniz 👥 Öğrenciler → ＋ Yeni ile siz de ekleyebilirsiniz ("🗑 Tümünü Sil" de vardır). Hesaplar (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`; **herhangi bir telefon veli olarak girebilir** ve çocuğunu ekleyip onaya gönderir. Örnek Ankara öğrencileri `www/js/mock-data.js` içindeki `demoStudents`'te durur (testler kullanır); sunucuda `SEED_DEMO=1` ile yüklenir.
 
+## Gerçek kimlik bilgileri (şoför telefonu, yönetici kullanıcı adı/şifre)
+Repo herkese açık olabileceğinden **telefon ve şifre koda yazılmaz**; üretilen yerel dosya/ortam değişkeniyle verilir. Şifre hiçbir yerde düz metin saklanmaz (PBKDF2/werkzeug karması).
+- **Yerel mod / APK:** `DRIVER_PHONE=05xx... ADMIN_USER=admin ADMIN_PASSWORD='...' node scripts/make-local-config.js` → `www/js/local.config.js` (gitignore'lu; şoför telefonu + tuzlu PBKDF2 karması). Dosya varsa demo hesapları gizlenir, şifre tanımlı yöneticinin telefonla girişi kapanır. **APK'yı bu dosya yerindeyken derleyin**; yoksa uygulama demo numaralarıyla açılır. Not: yerel modda veri cihazdadır ve APK içindeki karma çıkarılabilir; gerçek güvenlik için sunucu modunu kullanın.
+- **Sunucu (`BACKEND: 'remote'`):** `DRIVER_PHONE=... ADMIN_USER=admin ADMIN_PASSWORD='...' [SERVICE_CODE=ANK-001] python3 server/app.py` — açılışta şoför telefonu ve yönetici karması veritabanına uygulanır. Yönetici girişi `/api/login` (`username` + `password`); 5 hatalı denemeden sonra 60 sn kilit. Şifre tanımlıysa yöneticinin yalnız telefonla girişi kapanır.
+- Girişte yönetici için "🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)" düğmesi çıkar (Yönetici APK'sında varsayılan). Şoför/veli hâlâ servis kodu + telefonla girer; SMS doğrulaması (OTP) önerilir.
+
 ## Harita (tamamen ücretsiz)
 Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OpenStreetMap karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Rota servisi yanıt vermezse en yakın komşu sıralaması kullanılır. Şoförün "Yol Tarifi" düğmesi cihazdaki harita uygulamasını açar (`geo:`).
 

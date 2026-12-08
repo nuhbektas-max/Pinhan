@@ -100,10 +100,11 @@
   /* ---------- Oturum ---------- */
   const App = { sess: null, unsub: null, doc: null };
 
-  async function doLogin(code, phone) {
+  async function doLogin(code, phone, admin) {
     $('loginErr').textContent = '';
     try {
-      const sess = await B.login(code, phone);
+      const sess = admin ? await B.loginAdmin(code, admin.user, admin.pass) : await B.login(code, phone);
+      if (admin) $('inPass').value = '';
       if (PN.ROLE && sess.role !== PN.ROLE) throw new Error('Bu uygulama yalnızca ' + ROLE_TR[PN.ROLE] + ' hesapları içindir. Bu numara ' + ROLE_TR[sess.role] + ' olarak kayıtlı; ilgili uygulamayı kullanın.');
       SS.setItem(SK, JSON.stringify(sess));
       enter(sess);
@@ -124,8 +125,17 @@
       App.doc = doc; M.render(doc);
     });
   }
-  $('btnLogin').onclick = () => doLogin($('inCode').value, $('inPhone').value);
-  $('inPhone').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); });
+  let adminMode = PN.ROLE === 'admin';
+  function setMode(on) {
+    adminMode = on; $('adminFields').hidden = !on; $('phoneRow').hidden = on;
+    $('btnMode').textContent = on ? '📱 Telefonla giriş (şoför / veli)' : '🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)';
+    $('btnMode').hidden = !!PN.ROLE && PN.ROLE !== 'admin'; // şoför/veli uygulamalarında yönetici girişi yok
+  }
+  setMode(adminMode);
+  if (PN.LOCAL) { const d = $('demoBox'); if (d) d.hidden = true; } // gerçek kimlik bilgileri varsa demo hesapları gizli
+  $('btnMode').onclick = () => setMode(!adminMode);
+  $('btnLogin').onclick = () => (adminMode ? doLogin($('inCode').value, null, { user: $('inUser').value, pass: $('inPass').value }) : doLogin($('inCode').value, $('inPhone').value));
+  ['inPhone', 'inPass'].forEach((id) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); }));
   document.querySelectorAll('.chip[data-code]').forEach((c) => c.onclick = () => doLogin(c.dataset.code, c.dataset.phone));
   $('backendInfo').textContent = B.name === 'local'
     ? 'Yerel demo modu: veriler bu cihazda tutulur. Şoför ve veli hesaplarını farklı sekmelerde açarak canlı takibi deneyebilirsiniz.'

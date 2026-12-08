@@ -18,8 +18,13 @@
     <h1 id="appTitle">Okul Servisi Takip</h1>
     <p class="sub">Servis kodunuz ve telefon numaranızla şifresiz giriş yapın.</p>
     <label>Servis Kodu<input id="inCode" autocomplete="off" autocapitalize="characters" placeholder="ANK-001"></label>
-    <label>Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
+    <label id="phoneRow">Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
+    <div id="adminFields" hidden>
+      <label>Kullanıcı adı<input id="inUser" autocomplete="username" autocapitalize="none" placeholder="admin"></label>
+      <label>Şifre<input id="inPass" type="password" autocomplete="current-password"></label>
+    </div>
     <button id="btnLogin" class="btn primary big">Giriş Yap</button>
+    <button id="btnMode" class="btn sm" type="button">🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)</button>
     <div id="loginErr" class="err"></div>
     <div class="demo" id="demoBox">
       <b>Demo hesapları</b>
@@ -96,6 +101,7 @@
 <script src="js/role.js"></script>
 <script src="js/config.js"></script>
 <script src="js/util.js"></script>
+<script src="js/local.config.js" onerror="this.remove()"></script>
 <script src="js/mock-data.js"></script>
 <script src="js/core.js"></script>
 <script src="js/backend.js"></script>

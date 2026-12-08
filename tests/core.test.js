@@ -69,6 +69,19 @@ t('veli çocuk ekler, yönetici onaylar/reddeder', () => {
   assert(d.events.some((e) => e.type === 'childlog' && /yönetici onayladı/.test(e.message)));
   assert(d.events.some((e) => e.type === 'childlog' && /reddetti \(eksik\)/.test(e.message)));
 });
+let pbkdfCheck;
+t('PBKDF2 karması betikle üretilip istemcide doğrulanır (şifre düz saklanmaz)', () => {
+  const cp = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+  const out = path.join(__dirname, '..', 'www', 'js', 'local.config.js'), had = fs.existsSync(out) && fs.readFileSync(out);
+  try {
+    cp.execFileSync('node', ['scripts/make-local-config.js'], { cwd: path.join(__dirname, '..'), env: Object.assign({}, process.env, { DRIVER_PHONE: '0544 111 22 33', ADMIN_USER: 'admin', ADMIN_PASSWORD: 'Gizli-Sifre-9' }) });
+    const txt = fs.readFileSync(out, 'utf8'); assert(!txt.includes('Gizli-Sifre-9'));
+    const L = JSON.parse(txt.slice(txt.indexOf('PN.LOCAL = ') + 11, txt.lastIndexOf(';')));
+    assert.equal(L.driverPhone, '05441112233');
+    pbkdfCheck = Promise.all([PN.U.pbkdf2('Gizli-Sifre-9', L.adminSalt, L.adminIter), PN.U.pbkdf2('yanlis', L.adminSalt, L.adminIter)])
+      .then(([ok, bad]) => { assert.equal(ok, L.adminHash); assert.notEqual(bad, L.adminHash); });
+  } finally { if (had) fs.writeFileSync(out, had); else fs.rmSync(out, { force: true }); }
+});
 t('tüm öğrenciler silinir; yabancı silemez', () => {
   const d = doc();
   assert.throws(() => C.ops.deleteAllStudents(d, {}, { role: 'parent', phone: '05320000011' }));
@@ -125,4 +138,4 @@ t('yönetici girişi ve veliye yönetici telefonu sızmaz', () => {
   assert.equal(PN.viewFor(d, 'parent', '05320000011').vehicle.adminPhone, undefined);
   assert.equal(PN.viewFor(d, 'admin', '05320000099').students.length, 6);
 });
-console.log(n + ' test geçti');
+Promise.resolve(pbkdfCheck).then(() => { n++; console.log('✓ PBKDF2 istemci doğrulaması'); console.log(n + ' test geçti'); });

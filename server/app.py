@@ -2,6 +2,7 @@
 
 Çalıştırma:  pip install -r server/requirements.txt && python3 server/app.py
 Ortam değişkenleri: PINHAN_DB (varsayılan server/pinhan.db), PINHAN_SECRET, PORT.
+Kimlik bilgileri (repoya yazılmaz): DRIVER_PHONE (şoför telefonu), ADMIN_USER + ADMIN_PASSWORD (yönetici kullanıcı adı/şifre; yalnız karması saklanır), SERVICE_CODE (varsayılan ilk servis).
 İş kuralları www/js/core.js ile aynıdır (yaklaşma alarmı, hız logu, izinli öğrenci vb.).
 """
 import base64
@@ -18,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, g, jsonify, request
+from werkzeug.security import check_password_hash, generate_password_hash
 
 import push
 
@@ -87,7 +89,7 @@ def init_db(path=None):
     con = sqlite3.connect(path or DB_PATH)
     con.executescript((HERE / "schema.sql").read_text())
     vcols = [r[1] for r in con.execute("PRAGMA table_info(vehicles)")]
-    for col in ("admin_name", "admin_phone"):  # eski veritabanı geçişi: yönetici alanları
+    for col in ("admin_name", "admin_phone", "admin_user", "admin_hash"):  # eski veritabanı geçişi: yönetici alanları
         if col not in vcols:
             con.execute(f"ALTER TABLE vehicles ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
     row = con.execute("SELECT sql FROM sqlite_master WHERE name='push_tokens'").fetchone()
@@ -572,16 +574,39 @@ OPS = {k[3:]: f for k, f in list(globals().items()) if k.startswith("op_")}
 
 
 # ---------------------------------------------------------------- rotalar
+_FAILS = {}  # (ip, kullanıcı) -> (hatalı sayısı, kilit bitişi)
+
+
+def admin_login(body):
+    """Yönetici: kullanıcı adı + şifre. Hatalı denemede 5 başarısızlıktan sonra 60 sn kilit."""
+    code, user, pw = str(body.get("code", "")).strip().upper(), str(body.get("username", "")).strip(), str(body.get("password", ""))
+    key = (request.remote_addr, user.lower())
+    n, until = _FAILS.get(key, (0, 0))
+    if until > time.time():
+        raise ApiError("Çok fazla hatalı deneme; biraz sonra tekrar deneyin.", 429)
+    v = db().execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
+    ok = bool(v and v["admin_user"] and v["admin_hash"] and hmac.compare_digest(v["admin_user"].lower(), user.lower())
+              and check_password_hash(v["admin_hash"], pw))
+    if not ok:
+        n += 1
+        _FAILS[key] = (n, time.time() + 60 if n >= 5 else 0)
+        raise ApiError("Servis kodu, kullanıcı adı veya şifre hatalı.", 401)
+    _FAILS.pop(key, None)
+    return jsonify(code=code, phone="admin", role="admin", token=sign(code, "admin", "admin"))
+
+
 @app.post("/api/login")
 def login():
     body = request.get_json(silent=True) or {}
+    if body.get("username") is not None:
+        return admin_login(body)
     code, phone = str(body.get("code", "")).strip().upper(), norm_phone(body.get("phone"))
     v = db().execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
     if not v or len(phone) < 10:
         raise ApiError("Servis kodu veya telefon numarası hatalı.", 401)
     if norm_phone(v["driver_phone"]) == phone:
         role = "driver"
-    elif v["admin_phone"] and norm_phone(v["admin_phone"]) == phone:
+    elif v["admin_phone"] and not v["admin_hash"] and norm_phone(v["admin_phone"]) == phone:  # şifre tanımlıysa yalnız telefonla yönetici girişi kapalı
         role = "admin"
     else:
         role = "parent"  # kayıtlı öğrencisi olmayan veli de girebilir; çocuğunu ekleyip onaya gönderir
@@ -627,6 +652,23 @@ def health():
     return jsonify(ok=True)
 
 
+def apply_credentials(path=None):
+    """Ortam değişkenlerinden şoför telefonu ve yönetici kullanıcı adı/şifresini uygular (şifre yalnız karma olarak saklanır)."""
+    drv, user, pw = norm_phone(os.environ.get("DRIVER_PHONE")), os.environ.get("ADMIN_USER", "").strip(), os.environ.get("ADMIN_PASSWORD", "")
+    if not (drv or (user and pw)):
+        return
+    con = sqlite3.connect(path or DB_PATH)
+    code = os.environ.get("SERVICE_CODE", "").strip().upper()
+    row = con.execute("SELECT id FROM vehicles WHERE code=?", (code,)).fetchone() if code else con.execute("SELECT id FROM vehicles ORDER BY id LIMIT 1").fetchone()
+    if row:
+        if drv:
+            con.execute("UPDATE vehicles SET driver_phone=? WHERE id=?", (drv, row[0]))
+        if user and pw:
+            con.execute("UPDATE vehicles SET admin_user=?, admin_hash=? WHERE id=?", (user, generate_password_hash(pw), row[0]))
+        con.commit()
+    con.close()
+
+
 def seed(path=None, demo=False):
     """Boş servis kaydı (ANK-001). demo=True veya SEED_DEMO=1 → örnek Ankara öğrencileri de eklenir."""
     demo = demo or os.environ.get("SEED_DEMO") == "1"
@@ -656,4 +698,5 @@ def seed(path=None, demo=False):
 if __name__ == "__main__":
     init_db()
     seed()
+    apply_credentials()
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)), threaded=True)

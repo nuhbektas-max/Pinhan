@@ -45,6 +45,15 @@ window.PN = window.PN || {};
       else role = 'parent'; // kayıtlı öğrencisi olmayan veli de girebilir; çocuğunu ekleyip onaya gönderir
       return { code, phone: p, role, token: btoa(JSON.stringify({ code, phone: p, role })) };
     },
+    /** Yönetici kullanıcı adı/şifre (yerel mod): www/js/local.config.js içindeki PBKDF2 karmasıyla doğrulanır. */
+    async loginAdmin(code, username, password) {
+      code = String(code || '').trim().toUpperCase();
+      const L = PN.LOCAL || {}, doc = this._load().vehicles[code];
+      const ok = doc && L.adminUser && L.adminHash && String(username || '').trim().toLowerCase() === String(L.adminUser).toLowerCase()
+        && (await U.pbkdf2(String(password || ''), L.adminSalt, L.adminIter || 120000)) === L.adminHash;
+      if (!ok) throw new Error('Servis kodu, kullanıcı adı veya şifre hatalı.');
+      return { code, phone: 'admin', role: 'admin', token: btoa(JSON.stringify({ code, phone: 'admin', role: 'admin' })) };
+    },
     async state(sess) {
       const doc = this._load().vehicles[sess.code];
       if (!doc) throw new Error('Servis bulunamadı');
@@ -90,6 +99,9 @@ window.PN = window.PN || {};
     },
     login(code, phone) {
       return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, phone }) });
+    },
+    loginAdmin(code, username, password) {
+      return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, username, password }) });
     },
     state(sess) { return this._req('/api/state?token=' + encodeURIComponent(sess.token)); },
     async photoBlob(sess, id) {

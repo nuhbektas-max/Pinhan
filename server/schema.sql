@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS vehicles (            -- Araçlar
   driver_phone  TEXT NOT NULL,                   -- normalize: son 10 hane
   admin_name    TEXT NOT NULL DEFAULT '',        -- yönetici (okul/servis firması) — izleme ve öğrenci yönetimi
   admin_phone   TEXT NOT NULL DEFAULT '',
+  admin_user    TEXT NOT NULL DEFAULT '',
+  admin_hash    TEXT NOT NULL DEFAULT '',
   school_name   TEXT NOT NULL,
   school_lat    REAL NOT NULL,
   school_lng    REAL NOT NULL,

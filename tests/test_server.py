@@ -192,6 +192,30 @@ class Requests(unittest.TestCase):
         op(at, "deleteStudent", id=kid["id"])
 
 
+class AdminPassword(unittest.TestCase):
+    def test_user_password_login(self):
+        import os
+        os.environ.update(DRIVER_PHONE="0544 000 11 22", ADMIN_USER="admin", ADMIN_PASSWORD="Test-Pass-123")
+        srv.init_db(); srv.seed(demo=True); srv.apply_credentials()
+        for k in ("DRIVER_PHONE", "ADMIN_USER", "ADMIN_PASSWORD"): os.environ.pop(k)
+        c = srv.app.test_client()
+        lg = lambda **b: c.post("/api/login", json=dict(code="ANK-001", **b))
+        r = lg(username="admin", password="Test-Pass-123"); self.assertEqual(r.status_code, 200); self.assertEqual(r.get_json()["role"], "admin")
+        tok = r.get_json()["token"]
+        st = c.get("/api/state", query_string={"token": tok}).get_json(); self.assertIn("students", st)
+        self.assertEqual(c.post("/api/op", json={"token": tok, "op": "startTrip", "args": {"mode": "morning"}}).status_code, 403)  # sefer şoförün
+        self.assertEqual(lg(username="admin", password="yanlis").status_code, 401)
+        self.assertEqual(lg(username="baska", password="Test-Pass-123").status_code, 401)
+        self.assertEqual(lg(phone="05320000099").get_json()["role"], "parent")  # şifre varken yalnız telefonla yönetici girişi kapalı
+        self.assertEqual(lg(phone="05440001122").get_json()["role"], "driver")  # şoför telefonu uygulandı
+        self.assertNotIn("Test-Pass-123", open(srv.DB_PATH, "rb").read().decode("latin-1"))  # şifre düz metin saklanmaz
+        for _ in range(5): lg(username="admin", password="x")
+        self.assertEqual(lg(username="admin", password="Test-Pass-123").status_code, 429)  # kilit
+        srv._FAILS.clear()
+        # temizlik: diğer testler için telefonla yönetici girişi geri gelsin
+        con = srv.sqlite3.connect(srv.DB_PATH); con.execute("UPDATE vehicles SET admin_hash='', admin_user='', driver_phone='5320000001'"); con.commit(); con.close()
+
+
 class SeedAndDeleteAll(unittest.TestCase):
     def test_empty_seed(self):
         import os, sqlite3, tempfile
