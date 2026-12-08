@@ -1,0 +1,18 @@
+{
+  "appId": "tr.okulservisi.takip",
+  "appName": "Okul Servisi Takip",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_bus",
+      "iconColor": "#F5B301"
+    }
+  }
+}

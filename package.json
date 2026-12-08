@@ -1,0 +1,25 @@
+{
+  "name": "okul-servisi-takip",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Okul servisi canlı takip ve akıllı güzergâh yönetim sistemi (Capacitor / Android)",
+  "scripts": {
+    "serve": "python3 server/app.py",
+    "web": "python3 -m http.server 8080 --directory www",
+    "test": "node tests/core.test.js && python3 tests/test_server.py",
+    "android:add": "npx cap add android",
+    "android:sync": "npx cap sync android",
+    "android:open": "npx cap open android",
+    "android:apk": "npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.0",
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/local-notifications": "^6.0.0",
+    "@capacitor-community/background-geolocation": "^1.2.20"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}

@@ -1,0 +1,512 @@
+/* Uygulama arayüzü: giriş, şoför paneli, veli paneli. */
+(function () {
+  const U = PN.U, C = PN.Core, B = PN.Backend;
+  const $ = (id) => document.getElementById(id);
+  const MODE_TR = { morning: 'Sabah seferi', evening: 'Akşam seferi' };
+  const SK = 'pinhan.session';
+  // Tarayıcıdaki yerel demoda her sekme ayrı oturum açabilsin (şoför + veli yan yana); gerçek kullanımda kalıcı.
+  const SS = (PN.Backend.name === 'local' && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())) ? sessionStorage : localStorage;
+  const native = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+
+  /* ---------- Ortak arayüz yardımcıları ---------- */
+  let audioCtx = null;
+  const UI = PN.UI = {
+    toast(msg, kind, ms) {
+      const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.textContent = msg;
+      $('toasts').appendChild(el); setTimeout(() => el.remove(), ms || 3500);
+    },
+    beep() {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.22].forEach((t, i) => {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.frequency.value = i ? 988 : 784; o.connect(g); g.connect(audioCtx.destination);
+          g.gain.setValueAtTime(0.25, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.2);
+          o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.21);
+        });
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      } catch (e) { /* ses yok */ }
+    },
+    async notify(title, body) {
+      UI.toast(title + ' — ' + body, 'alert', 7000); UI.beep();
+      if (native()) {
+        try {
+          const LN = Capacitor.Plugins.LocalNotifications || Capacitor.registerPlugin('LocalNotifications');
+          await LN.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body, schedule: { at: new Date(Date.now() + 200) } }] });
+        } catch (e) { /* izin yok */ }
+      }
+    },
+    locationDenied() { UI.toast('Konum izni verilmedi. Ayarlardan "Her zaman izin ver" seçin.', 'err', 6000); },
+    modal(title, html, onMount) {
+      $('mTitle').textContent = title; $('mBody').innerHTML = html; $('modal').classList.remove('hidden');
+      if (onMount) onMount($('mBody'));
+      return $('mBody');
+    },
+    closeModal() { $('modal').classList.add('hidden'); $('mBody').innerHTML = ''; },
+    show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); },
+    initials(n) { return (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase(); },
+    avatar(s) {
+      return s.photo ? `<img class="avatar" src="${U.esc(s.photo)}" alt="">` : `<div class="avatar">${U.esc(UI.initials(s.name))}</div>`;
+    },
+    openExternal(url) { window.open(url, '_system'); },
+    download(name, text, mime) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: mime || 'text/plain' })); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    },
+  };
+  $('mClose').onclick = UI.closeModal;
+  $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') UI.closeModal(); });
+  const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
+
+  /* ---------- Oturum ---------- */
+  const App = { sess: null, unsub: null, doc: null };
+
+  async function doLogin(code, phone) {
+    $('loginErr').textContent = '';
+    try {
+      const sess = await B.login(code, phone);
+      SS.setItem(SK, JSON.stringify(sess));
+      enter(sess);
+    } catch (e) { $('loginErr').textContent = e.message; }
+  }
+  function logout() {
+    UI.closeModal();
+    if (App.unsub) App.unsub(); App.unsub = null;
+    Driver.teardown(); Parent.teardown();
+    SS.removeItem(SK); App.sess = null; UI.show('login');
+  }
+  function enter(sess) {
+    App.sess = sess; document.body.classList.toggle('night', isNight());
+    const M = sess.role === 'driver' ? Driver : Parent;
+    UI.show(sess.role); M.setup();
+    App.unsub = B.subscribe(sess, (doc, err) => {
+      if (err) { if (/bulunamad|kayıtlı/i.test(err.message)) return logout(); return; }
+      App.doc = doc; M.render(doc);
+    });
+  }
+  $('btnLogin').onclick = () => doLogin($('inCode').value, $('inPhone').value);
+  $('inPhone').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); });
+  document.querySelectorAll('.chip[data-code]').forEach((c) => c.onclick = () => doLogin(c.dataset.code, c.dataset.phone));
+  $('backendInfo').textContent = B.name === 'local'
+    ? 'Yerel demo modu: veriler bu cihazda tutulur. Şoför ve veli hesaplarını farklı sekmelerde açarak canlı takibi deneyebilirsiniz.'
+    : 'Sunucu: ' + PN.CONFIG.API_BASE;
+
+  /* =========================================================
+     ŞOFÖR
+     ========================================================= */
+  const Driver = {
+    map: null, routeKey: '', routing: false, routePath: [], lastFix: null, night: null, ready: false, bound: false,
+    setup() {
+      if (!this.map) this.map = new PN.MapView($('dMap'));
+      this.night = isNight(); this.map.setNight(this.night);
+      if (!this.bound) { this.bind(); this.bound = true; }
+      this.map.resize();
+    },
+    teardown() { PN.Sim.stop(); PN.Broadcaster.stop(); this.routeKey = ''; this.map && this.map.setVehicle(null); },
+    bind() {
+      $('dMainBtn').onclick = () => (App.doc && App.doc.trip ? this.confirmEnd() : this.chooseMode());
+      $('dStudents').onclick = () => this.studentsModal();
+      $('dSettings').onclick = () => this.settingsModal();
+      $('dSim').onclick = () => this.toggleSim();
+      $('dMenu').onclick = () => this.settingsModal();
+      $('dRecenter').onclick = () => this.map.recenterOnVehicle();
+      $('dTheme').onclick = () => { this.night = !this.night; document.body.classList.toggle('night', this.night); this.map.setNight(this.night); };
+    },
+    op(name, args) { return B.op(App.sess, name, args).catch((e) => { UI.toast(e.message, 'err'); throw e; }); },
+
+    /* --- sefer yaşam döngüsü --- */
+    chooseMode() {
+      UI.modal('Sefer türü', `
+        <button class="btn big primary" data-m="morning">🌅 Sabah — evlerden al, okula bırak</button>
+        <button class="btn big primary" data-m="evening">🌇 Akşam — okuldan al, evlere bırak</button>`, (b) => {
+        b.onclick = (e) => { const m = e.target.closest('[data-m]'); if (m) { UI.closeModal(); this.startTrip(m.dataset.m); } };
+      });
+    },
+    async startTrip(mode) {
+      await this.batteryPrompt();
+      await this.op('startTrip', { mode });
+      this.routeKey = '';
+      if (!PN.Sim.active) {
+        try {
+          if (native()) { const LN = Capacitor.registerPlugin('LocalNotifications'); LN.requestPermissions().catch(() => {}); }
+          await PN.Broadcaster.start((f) => this.onFix(f));
+        } catch (e) { UI.toast(e.message, 'err'); }
+      }
+      UI.toast(MODE_TR[mode] + ' başladı. Konum paylaşılıyor.', 'ok');
+    },
+    confirmEnd() {
+      UI.modal('Seferi bitir', `<p>Konum paylaşımı durdurulacak. Emin misiniz?</p>
+        <button class="btn big bad" id="yesEnd">⏹ Evet, seferi bitir</button><button class="btn big" id="noEnd">Vazgeç</button>`, (b) => {
+        b.querySelector('#yesEnd').onclick = async () => { UI.closeModal(); await this.endTrip(); };
+        b.querySelector('#noEnd').onclick = UI.closeModal;
+      });
+    },
+    async endTrip() {
+      PN.Sim.stop(); await PN.Broadcaster.stop();
+      await this.op('endTrip'); this.routeKey = ''; this.map.setRoute(null); this.map.setVehicle(null);
+      UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
+    },
+    onFix(f) {
+      this.lastFix = f; this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
+      $('dSpeed').textContent = Math.round(f.speed) + ' km/s';
+      const lim = App.doc && App.doc.vehicle.speedLimit;
+      $('dSpeed').style.background = lim && f.speed > lim ? '#d92d20' : '';
+      B.op(App.sess, 'pushLocation', f).catch(() => {});
+      if (App.doc) App.doc.live = Object.assign({}, f, { ts: Date.now() });
+      this.renderNext(App.doc);
+    },
+    async batteryPrompt() {
+      if (!native() || localStorage.getItem('pinhan.battery.ok')) return;
+      const BO = Capacitor.registerPlugin('BatteryOptimization');
+      try { if ((await BO.isIgnoring()).value) return; } catch (e) { return; }
+      await new Promise((res) => {
+        UI.modal('Pil kısıtlamasını kaldırın', `<p>Ekran kapalıyken veya başka uygulamadayken konumun kesilmemesi için bu uygulamayı <b>pil optimizasyonundan muaf</b> tutmanız gerekir.</p>
+          <button class="btn big ok" id="bAllow">Ayarı Aç</button><button class="btn" id="bLater">Şimdilik geç</button>`, (b) => {
+          b.querySelector('#bAllow').onclick = async () => { await BO.request().catch(() => {}); localStorage.setItem('pinhan.battery.ok', '1'); UI.closeModal(); res(); };
+          b.querySelector('#bLater').onclick = () => { UI.closeModal(); res(); };
+        });
+      });
+    },
+
+    /* --- simülasyon --- */
+    async toggleSim() {
+      if (PN.Sim.active) { PN.Sim.stop(); $('dSim').textContent = '🧪 Sanal Araç'; UI.toast('Sanal araç durduruldu'); return; }
+      let doc = App.doc;
+      if (!doc.trip) { await PN.Broadcaster.stop(); await this.op('startTrip', { mode: 'morning' }); doc = await B.state(App.sess); App.doc = doc; }
+      await this.computeRoute(true);
+      const doc2 = App.doc, mode = doc2.trip.mode, school = doc2.vehicle.school;
+      const stopsOrdered = (doc2.trip.order || []).map((id) => doc2.students.find((s) => s.id === id)).filter(Boolean);
+      const path = this.routePath.length > 1 ? this.routePath : [school, ...stopsOrdered];
+      const ok = PN.Sim.start(path, stopsOrdered, (f) => this.onFix(f), { kmh: 42, mult: 4 });
+      if (ok) { $('dSim').textContent = '⏹ Simülasyonu Durdur'; UI.toast('Sanal araç yola çıktı (' + MODE_TR[mode] + ')', 'ok'); this.map.follow = true; }
+    },
+
+    /* --- rota --- */
+    remaining(doc) {
+      if (!doc.trip) return [];
+      return C.routeStudents(doc, doc.trip.mode).filter((s) => (doc.trip.mode === 'morning' ? ['waiting', 'arrived'].includes(s.stopState) : s.stopState === 'picked'));
+    },
+    async computeRoute(force) {
+      const doc = App.doc; if (!doc || !doc.trip || this.routing) return;
+      const rem = this.remaining(doc), mode = doc.trip.mode, school = doc.vehicle.school;
+      const key = mode + ':' + rem.map((s) => s.id).sort().join(',');
+      if (!force && key === this.routeKey) return;
+      this.routing = true; this.routeKey = key;
+      try {
+        const origin = doc.live ? { lat: doc.live.lat, lng: doc.live.lng } : { lat: school.lat, lng: school.lng };
+        const stops = rem.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng }));
+        let order, path;
+        if (!stops.length) { order = []; path = mode === 'morning' ? [origin, school] : []; }
+        else {
+          try { const r = await PN.Maps.route(origin, stops, mode === 'morning' ? { lat: school.lat, lng: school.lng } : null); order = r.order; path = r.path; }
+          catch (e) { // Directions yok → en yakın komşu yedeği
+            const o = U.nearestOrder(origin, stops); order = o.map((s) => s.id);
+            path = [origin, ...o].concat(mode === 'morning' ? [school] : []);
+          }
+        }
+        this.routePath = path;
+        await B.op(App.sess, 'setRoute', { routePolyline: U.encodePath(path), order });
+        App.doc = await B.state(App.sess);
+      } finally { this.routing = false; }
+    },
+
+    /* --- ekran --- */
+    render(doc) {
+      const t = doc.trip;
+      $('dStatus').textContent = t ? '● ' + MODE_TR[t.mode] : 'Sefer yok';
+      $('dStatus').classList.toggle('live', !!t);
+      const mb = $('dMainBtn'); mb.textContent = t ? '⏹ Seferi Bitir' : '▶ Seferi Başlat'; mb.className = 'btn big ' + (t ? 'bad' : 'ok');
+      if (!PN.Sim.active) $('dSim').textContent = '🧪 Sanal Araç';
+      if (t) this.computeRoute();
+      this.handleEvents(doc);
+      this.renderNext(doc); this.renderMap(doc);
+      if (!this.studentsOpen) return; // modal açıkken yeniden çizilmez
+    },
+    renderMap(doc) {
+      const m = this.map, t = doc.trip, mode = t && t.mode, next = this.nextStop(doc);
+      m.setSchool(doc.vehicle.school);
+      m.setStops(doc.students.filter(C.hasLoc).map((s, i) => {
+        const absent = C.isAbsent(s, mode || 'morning') && t;
+        const done = t && (mode === 'morning' ? ['picked', 'dropped'].includes(s.stopState) : s.stopState === 'dropped');
+        return { id: s.id, lat: s.lat, lng: s.lng, label: String(i + 1), title: s.name, state: absent ? 'absent' : done ? 'done' : next && next.id === s.id ? 'next' : t ? 'waiting' : 'home' };
+      }));
+      if (t) { const p = t.routePolyline ? U.decodePath(t.routePolyline) : []; m.setRoute(p); } else m.setRoute(null);
+      if (doc.live && !PN.Sim.active && !PN.Broadcaster.active) m.setVehicle(doc.live);
+      if (!this._fitted && doc.students.length) { this._fitted = true; m.fit([doc.vehicle.school, ...doc.students.filter(C.hasLoc)]); }
+    },
+    nextStop(doc) {
+      if (!doc.trip) return null;
+      const rem = this.remaining(doc); if (!rem.length) return null;
+      for (const id of doc.trip.order || []) { const s = rem.find((x) => x.id === id); if (s) return s; }
+      const from = doc.live || doc.vehicle.school;
+      return rem.slice().sort((a, b) => U.haversine(from, a) - U.haversine(from, b))[0];
+    },
+    renderNext(doc) {
+      if (!doc) return;
+      const el = $('dNext'), act = $('dActions'); act.innerHTML = '';
+      if (!doc.trip) {
+        const n = doc.students.filter((s) => !s.absentMorning || !s.absentEvening).length, ab = doc.students.filter((s) => s.absentMorning || s.absentEvening).length;
+        el.className = 'next-card empty';
+        el.innerHTML = `<b>Bugün: ${doc.students.length} öğrenci</b><span>${ab ? ab + ' öğrenci bugün izinli/kısmen izinli. ' : ''}Seferi başlatınca rota izinliler çıkarılarak çizilir.</span>`;
+        const pend = doc.students.filter((s) => s.pendingLoc).length;
+        if (pend) el.innerHTML += `<span class="tag warn">📍 ${pend} konum onayı bekliyor</span>`;
+        return;
+      }
+      const s = this.nextStop(doc), mode = doc.trip.mode, school = doc.vehicle.school;
+      if (!s) {
+        el.className = 'next-card';
+        const onboard = doc.students.filter((x) => x.stopState === 'picked').length;
+        if (mode === 'morning') {
+          el.innerHTML = `<div class="nm" style="font-size:20px;font-weight:800">🏫 Sıradaki: ${U.esc(school.name)}</div><div>Tüm duraklar tamamlandı. Serviste ${onboard} öğrenci var.</div>
+            <button class="btn ok" id="nvSchool">🧭 Okula Navigasyon</button>`;
+          if (onboard) { const b = document.createElement('button'); b.className = 'btn big ok'; b.textContent = `🏫 Okula Teslim Edildi (${onboard})`; b.onclick = () => this.op('dropAllAtSchool'); act.appendChild(b); }
+          el.querySelector('#nvSchool').onclick = () => this.navigate(school);
+        } else { el.innerHTML = '<b>✅ Tüm öğrenciler teslim edildi.</b><span>Seferi bitirebilirsiniz.</span>'; }
+        return;
+      }
+      const from = doc.live, d = from ? U.roadDist(from, s) : null, eta = d != null ? U.etaSec(d, from.speed) : null;
+      el.className = 'next-card';
+      el.innerHTML = `<div class="next-top">${UI.avatar(s)}<div style="flex:1"><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)}</small></div><div class="ad">${U.esc(s.address || 'Adres yok')}</div></div>
+        <a class="btn sm" href="${U.telLink(s.parentPhone)}">📞</a></div>
+        <div class="kv"><span><b>${U.fmtDist(d)}</b>kalan</span><span><b>${U.fmtEta(eta)}</b>ETA</span><span><b>${doc.trip.order.indexOf(s.id) + 1 || '•'}/${this.remaining(doc).length + (doc.students.filter((x) => x.stopState === 'dropped' || (mode === 'morning' && x.stopState === 'picked')).length)}</b>durak</span></div>
+        <button class="btn primary" id="nvGo">🧭 Google Haritalar'da Navigasyonu Başlat</button>`;
+      el.querySelector('#nvGo').onclick = () => this.navigate(s);
+      const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
+      if (mode === 'morning') {
+        if (s.stopState !== 'arrived') mk('🔔 Kapıda Bekleniyor', 'warn', () => this.op('stopAction', { id: s.id, action: 'arrived' }).then(() => UI.toast('Veliye çağrı gönderildi', 'ok')));
+        mk('✅ Öğrenci Alındı', 'ok', () => this.op('stopAction', { id: s.id, action: 'picked' }));
+      } else {
+        if (s.stopState !== 'arrived') mk('🔔 Kapıda Bekleniyor', 'warn', () => this.op('stopAction', { id: s.id, action: 'arrived' }).then(() => UI.toast('Veliye çağrı gönderildi', 'ok')));
+        mk('🏠 Eve Teslim Edildi', 'ok', () => this.op('stopAction', { id: s.id, action: 'dropped' }));
+      }
+    },
+    navigate(p) { UI.openExternal(`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving&dir_action=navigate`); },
+    handleEvents(doc) {
+      const key = 'pinhan.dseen.' + App.sess.code, seen = +localStorage.getItem(key) || (doc.events.length ? doc.events[doc.events.length - 1].id : 0);
+      const fresh = doc.events.filter((e) => e.id > seen && ['absence', 'locreq', 'speed'].includes(e.type));
+      fresh.forEach((e) => UI.notify(e.type === 'speed' ? '⚠️ Hız uyarısı' : e.type === 'absence' ? '🚫 Servis değişikliği' : '📍 Konum isteği', e.message));
+      if (doc.events.length) localStorage.setItem(key, doc.events[doc.events.length - 1].id);
+      if (fresh.some((e) => e.type === 'locreq') && !this.studentsOpen) { /* kart üzerinde de görünür */ }
+    },
+
+    /* --- öğrenci yönetimi --- */
+    studentsOpen: false, filter: '',
+    studentsModal() {
+      this.studentsOpen = true;
+      const draw = () => {
+        const doc = App.doc, q = this.filter.toLowerCase();
+        const list = doc.students.filter((s) => !q || (s.name + s.cls + s.parentName + s.address).toLowerCase().includes(q));
+        const body = $('mBody'), keep = body.querySelector('#stSearch');
+        const html = `<div class="btnrow"><input id="stSearch" placeholder="Ara…" value="${U.esc(this.filter)}" style="flex:1"><button class="btn sm primary" data-a="new">＋ Yeni</button></div>` +
+          list.map((s) => `<div class="card"><div class="top"><div><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)} · ${U.esc(s.school || doc.vehicle.school.name)}</small></div>
+            <small>👪 ${U.esc(s.parentName)} · ${U.esc(s.parentPhone)}</small><br><small>${U.esc(s.address || 'Adres yok')}</small></div>
+            <div>${C.hasLoc(s) ? '<span class="tag ok">📍 konumlu</span>' : '<span class="tag bad">konum yok</span>'}</div></div>
+            ${s.pendingLoc ? `<div class="notice show">Veli yeni ev konumu gönderdi. <div class="btnrow" style="margin-top:6px"><button class="btn sm ok" data-a="loc-ok" data-id="${s.id}">Onayla</button><button class="btn sm bad" data-a="loc-no" data-id="${s.id}">Reddet</button></div></div>` : ''}
+            <div class="btnrow"><button class="btn sm ${s.absentMorning ? 'warn' : ''}" data-a="abs-m" data-id="${s.id}">🌅 Sabah ${s.absentMorning ? 'İZİNLİ' : 'biner'}</button>
+            <button class="btn sm ${s.absentEvening ? 'warn' : ''}" data-a="abs-e" data-id="${s.id}">🌇 Akşam ${s.absentEvening ? 'İZİNLİ' : 'biner'}</button></div>
+            <div class="btnrow"><a class="btn sm" href="${U.telLink(s.parentPhone)}">📞 Ara</a><a class="btn sm" href="${U.waLink(s.parentPhone, 'Merhaba, servis hakkında yazıyorum.')}" target="_blank" rel="noopener">💬 WhatsApp</a>
+            <button class="btn sm" data-a="edit" data-id="${s.id}">✏️ Düzenle</button><button class="btn sm bad" data-a="del" data-id="${s.id}">🗑</button></div></div>`).join('') || '<p>Kayıt yok.</p>';
+        if (keep && body.dataset.view === 'students') { // yazarken odağı kaybetmemek için yalnızca listeyi güncelle
+          body.querySelectorAll('.card, p').forEach((n) => n.remove()); body.insertAdjacentHTML('beforeend', html.slice(html.indexOf('</div>') + 6));
+        } else { body.innerHTML = html; body.dataset.view = 'students'; }
+      };
+      UI.modal('Öğrenciler', '', (b) => {
+        draw(); this._redraw = draw;
+        b.oninput = (e) => { if (e.target.id === 'stSearch') { this.filter = e.target.value; draw(); } };
+        b.onclick = async (e) => {
+          const t = e.target.closest('[data-a]'); if (!t) return; const id = t.dataset.id, s = App.doc.students.find((x) => x.id === id);
+          switch (t.dataset.a) {
+            case 'new': return this.studentForm();
+            case 'edit': return this.studentForm(s);
+            case 'del': if (confirm(s.name + ' silinsin mi?')) { await this.op('deleteStudent', { id }); } break;
+            case 'abs-m': await this.op('setAbsence', { id, morning: !s.absentMorning, evening: s.absentEvening }); break;
+            case 'abs-e': await this.op('setAbsence', { id, morning: s.absentMorning, evening: !s.absentEvening }); break;
+            case 'loc-ok': { let addr = ''; try { addr = await PN.Maps.reverseGeocode(s.pendingLoc); } catch (er) { /* */ } await this.op('resolveLocation', { id, approve: true, address: addr }); break; }
+            case 'loc-no': await this.op('resolveLocation', { id, approve: false }); break;
+          }
+          App.doc = await B.state(App.sess); draw(); this.render(App.doc);
+        };
+      });
+      const orig = UI.closeModal; // kapanınca bayrağı sıfırla
+      const watcher = new MutationObserver(() => { if ($('modal').classList.contains('hidden')) { this.studentsOpen = false; this._redraw = null; watcher.disconnect(); } });
+      watcher.observe($('modal'), { attributes: true });
+    },
+    draft: null,
+    studentForm(s) {
+      const d = this.draft = this.draft && this.draft._keep ? this.draft : Object.assign({ name: '', cls: '', school: '', parentName: '', parentPhone: '', address: '', lat: null, lng: null, photo: '' }, s || {});
+      d._keep = false;
+      const f = (k, label, type) => `<label>${label}<input data-k="${k}" type="${type || 'text'}" value="${U.esc(d[k] == null ? '' : d[k])}"></label>`;
+      UI.modal(d.id ? 'Öğrenciyi düzenle' : 'Yeni öğrenci', `
+        <div class="grid2">${f('name', 'Ad Soyad')}${f('cls', 'Sınıf')}</div>${f('school', 'Okul adı')}
+        <div class="grid2">${f('parentName', 'Veli adı')}${f('parentPhone', 'Veli telefonu', 'tel')}</div>
+        ${f('address', 'Açık adres')}
+        <div class="btnrow"><button class="btn sm primary" data-a="geo">🔎 Adresi Haritada Bul</button><button class="btn sm" data-a="pick">👆 Haritadan Seç</button></div>
+        <div id="locInfo" class="notice show ${C.hasLoc(d) ? 'ok' : ''}">${C.hasLoc(d) ? `📍 Konum: ${(+d.lat).toFixed(5)}, ${(+d.lng).toFixed(5)}` : 'Konum yok. Adres yazıp haritada bulun, haritadan seçin ya da veli uygulamadan "Ev Konumumu Güncelle" göndersin.'}</div>
+        <label>Fotoğraf (isteğe bağlı)<input id="phFile" type="file" accept="image/*"></label>
+        <button class="btn big ok" data-a="save">💾 Kaydet</button>`, (b) => {
+        b.oninput = (e) => { const k = e.target.dataset.k; if (k) d[k] = e.target.value; };
+        b.querySelector('#phFile').onchange = (e) => {
+          const file = e.target.files[0]; if (!file) return; const r = new FileReader();
+          r.onload = () => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'), k = 160 / Math.max(img.width, img.height); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); d.photo = c.toDataURL('image/jpeg', 0.7); UI.toast('Fotoğraf eklendi', 'ok'); }; img.src = r.result; };
+          r.readAsDataURL(file);
+        };
+        b.onclick = async (e) => {
+          const a = e.target.closest('[data-a]'); if (!a) return;
+          if (a.dataset.a === 'geo') {
+            try { const g = await PN.Maps.geocode(d.address); d.lat = g.lat; d.lng = g.lng; d.address = d.address || g.formatted; this.draft._keep = true; this.studentForm(); UI.toast('Adres işaretlendi', 'ok'); this.map.center(g, 16); }
+            catch (er) { UI.toast(er.message, 'err'); }
+          } else if (a.dataset.a === 'pick') {
+            this.draft._keep = true; UI.closeModal(); UI.toast('Haritaya dokunarak ev konumunu işaretleyin', 'ok', 5000);
+            this.map.follow = false;
+            this.map.onTap((p) => { this.map.onTap(null); d.lat = p.lat; d.lng = p.lng; this.map.pin('draft', null, {}); this.studentForm(); });
+          } else if (a.dataset.a === 'save') {
+            try { const sv = Object.assign({}, d); delete sv._keep; await this.op('upsertStudent', { student: sv }); this.draft = null; UI.closeModal(); this.studentsModal(); }
+            catch (er) { /* toast gösterildi */ }
+          }
+        };
+      });
+    },
+
+    /* --- ayarlar / yedek --- */
+    settingsModal() {
+      const doc = App.doc, v = doc.vehicle, opt = (arr, cur, fmt) => arr.map((x) => `<option value="${x}" ${x === cur ? 'selected' : ''}>${fmt(x)}</option>`).join('');
+      UI.modal('Ayarlar', `
+        <div class="card"><b>🚌 ${U.esc(v.plate)} · Kod: ${U.esc(v.code)}</b><small>Şoför: ${U.esc(v.driverName)}</small></div>
+        <div class="grid2"><label>Yaklaşma alarmı<select id="sGeo">${opt(PN.CONFIG.GEOFENCE_OPTIONS, v.geofenceM, (x) => (x >= 1000 ? x / 1000 + ' km' : x + ' m'))}</select></label>
+        <label>Hız limiti<select id="sSpd">${opt(PN.CONFIG.SPEED_OPTIONS, v.speedLimit, (x) => x + ' km/s')}</select></label></div>
+        <label>Okul adı<input id="sSchool" value="${U.esc(v.school.name)}"></label>
+        <div class="btnrow"><button class="btn sm" id="sSchoolGeo">🔎 Adresten bul</button><button class="btn sm" id="sSchoolPick">👆 Haritadan seç</button></div>
+        <button class="btn ok" id="sSave">💾 Ayarları Kaydet</button>
+        <b>Yedekleme / Toplu yükleme</b>
+        <div class="btnrow"><button class="btn sm" id="xJson">⬇ JSON</button><button class="btn sm" id="xCsv">⬇ CSV</button><label class="btn sm" style="display:flex;align-items:center;justify-content:center;color:var(--ink)">⬆ İçe aktar<input id="xImp" type="file" accept=".json,.csv" hidden></label></div>
+        <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
+        <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
+        ${native() ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
+        ${B.name === 'local' ? '<button class="btn" id="sReset">♻ Demo verisini sıfırla</button>' : ''}
+        <button class="btn bad" id="sOut">Çıkış Yap</button>`, (b) => {
+        const speed = doc.events.filter((e) => e.type === 'speed').slice(-8).reverse();
+        b.querySelector('#spdLog').innerHTML = speed.length ? speed.map((e) => `<div class="evt"><time>${U.fmtTime(e.ts)}</time><span>${U.esc(e.message)}</span></div>`).join('') : '<small>Kayıt yok.</small>';
+        let school = Object.assign({}, v.school);
+        b.querySelector('#sSchoolGeo').onclick = async () => { try { const g = await PN.Maps.geocode(b.querySelector('#sSchool').value); school.lat = g.lat; school.lng = g.lng; UI.toast('Okul konumu güncellendi (kaydetmeyi unutmayın)', 'ok'); } catch (e) { UI.toast(e.message, 'err'); } };
+        b.querySelector('#sSchoolPick').onclick = () => { UI.closeModal(); UI.toast('Okulun konumuna dokunun', 'ok'); this.map.onTap((p) => { this.map.onTap(null); this.op('setSettings', { school: { name: v.school.name, lat: p.lat, lng: p.lng } }).then(() => UI.toast('Okul konumu kaydedildi', 'ok')); }); };
+        b.querySelector('#sSave').onclick = async () => {
+          await this.op('setSettings', { geofenceM: b.querySelector('#sGeo').value, speedLimit: b.querySelector('#sSpd').value, school: { name: b.querySelector('#sSchool').value, lat: school.lat, lng: school.lng } });
+          UI.closeModal(); UI.toast('Ayarlar kaydedildi', 'ok');
+        };
+        b.querySelector('#xJson').onclick = () => UI.download('ogrenciler.json', JSON.stringify(doc.students.map(({ id, stopState, notified, pendingLoc, ...r }) => r), null, 2), 'application/json');
+        b.querySelector('#xCsv').onclick = () => {
+          const cols = ['name', 'cls', 'school', 'parentName', 'parentPhone', 'address', 'lat', 'lng'];
+          UI.download('ogrenciler.csv', '﻿' + [cols.join(',')].concat(doc.students.map((s) => cols.map((c) => U.csvEscape(s[c])).join(','))).join('\n'), 'text/csv');
+        };
+        b.querySelector('#xImp').onchange = async (e) => {
+          const f = e.target.files[0]; if (!f) return; const txt = await f.text(); let list;
+          try {
+            if (/\.json$/i.test(f.name)) list = JSON.parse(txt);
+            else { const rows = U.parseCsv(txt.replace(/^﻿/, '')), h = rows[0].map((x) => x.trim()); list = rows.slice(1).map((r) => Object.fromEntries(h.map((k, i) => [k, r[i]]))); }
+            list = list.map((s) => Object.assign({}, s, { lat: s.lat === '' || s.lat == null ? null : +s.lat, lng: s.lng === '' || s.lng == null ? null : +s.lng }));
+            await this.op('importStudents', { students: list, replace: b.querySelector('#xRep').checked });
+            UI.toast(list.length + ' öğrenci içe aktarıldı', 'ok'); UI.closeModal();
+          } catch (er) { UI.toast('Dosya okunamadı: ' + er.message, 'err'); }
+        };
+        const bat = b.querySelector('#sBat'); if (bat) bat.onclick = () => { localStorage.removeItem('pinhan.battery.ok'); UI.closeModal(); this.batteryPrompt(); };
+        const rs = b.querySelector('#sReset'); if (rs) rs.onclick = () => { if (confirm('Tüm demo verisi sıfırlansın mı?')) { PN.LocalBackend.reset(); logout(); } };
+        b.querySelector('#sOut').onclick = logout;
+      });
+    },
+  };
+
+  /* =========================================================
+     VELİ
+     ========================================================= */
+  const Parent = {
+    map: null, kid: null, bound: false, lastTs: 0,
+    setup() {
+      if (!this.map) this.map = new PN.MapView($('pMap'));
+      this.map.setNight(isNight()); this.kid = null; this.map.resize();
+      if (!this.bound) { this.bind(); this.bound = true; }
+    },
+    teardown() { this.kid = null; this.map && this.map.setVehicle(null); },
+    bind() {
+      $('pRecenter').onclick = () => this.map.recenterOnVehicle();
+      $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div><button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { b.querySelector('#pOut').onclick = logout; });
+      $('pCall').onclick = () => { window.location.href = U.telLink(App.doc.vehicle.driverPhone); };
+      $('pAbsent').onclick = () => this.absentModal();
+      $('pMyLoc').onclick = () => this.sendMyLocation();
+      $('pLog').onclick = () => this.logModal();
+    },
+    kids(doc) { return doc.students; },
+    render(doc) {
+      const kids = this.kids(doc); if (!kids.length) return;
+      if (!this.kid || !kids.find((k) => k.id === this.kid)) this.kid = kids[0].id;
+      const kid = kids.find((k) => k.id === this.kid), t = doc.trip, live = doc.live;
+      // çocuk seçici
+      $('pKids').innerHTML = kids.length > 1 ? kids.map((k) => `<button class="chip ${k.id === this.kid ? 'on' : ''}" data-id="${k.id}">${U.esc(k.name.split(' ')[0])}</button>`).join('') : '';
+      $('pKids').onclick = (e) => { const c = e.target.closest('[data-id]'); if (c) { this.kid = c.dataset.id; this.render(App.doc); this.map.fit([doc.vehicle.school, kids.find((k) => k.id === this.kid)]); } };
+      $('pStatus').textContent = t ? '● ' + MODE_TR[t.mode] : 'Şu an sefer yok';
+      $('pStatus').classList.toggle('live', !!t);
+      // harita
+      const mode = t ? t.mode : 'morning', absent = C.isAbsent(kid, mode);
+      this.map.setSchool(doc.vehicle.school);
+      this.map.setStops(C.hasLoc(kid) ? [{ id: kid.id, lat: kid.lat, lng: kid.lng, label: '🏠', title: kid.name, state: 'home' }] : []);
+      this.map.setRoute(t && t.routePolyline ? U.decodePath(t.routePolyline) : null);
+      if (live && t) { if (live.ts !== this.lastTs) { this.lastTs = live.ts; this.map.setVehicle(live); } } else { this.map.setVehicle(null); this.lastTs = 0; }
+      if (!this._fit) { this._fit = true; this.map.fit([doc.vehicle.school, C.hasLoc(kid) ? kid : null, live && t ? live : null]); }
+      // istatistik
+      let dist = null, eta = null, msg = '', cls = '';
+      if (t && live && C.hasLoc(kid) && !absent) {
+        const done = mode === 'morning' ? ['picked', 'dropped'].includes(kid.stopState) : kid.stopState === 'dropped';
+        if (done) msg = mode === 'morning' ? '✅ Çocuğunuz servise bindi.' : '🏠 Çocuğunuz eve teslim edildi.';
+        else { dist = U.roadDist(live, kid); eta = U.etaSec(dist, live.speed); }
+        if (kid.stopState === 'arrived') msg = '🔔 Servis kapınızda bekliyor!';
+      }
+      if (absent && t) msg = '🚫 Bu sefer için "binmeyecek" olarak işaretlendi.'; cls = absent ? '' : 'ok';
+      if (kid.pendingLoc) msg += (msg ? ' ' : '') + '📍 Yeni konumunuz şoför onayında.';
+      $('pSpeed').textContent = live && t ? Math.round(live.speed) + ' km/s' : '—';
+      $('pDist').textContent = U.fmtDist(dist); $('pEta').textContent = U.fmtEta(eta);
+      const n = $('pMsg'); n.textContent = msg; n.className = 'notice' + (msg ? ' show ' + cls : '');
+      const abs = kid.absentMorning || kid.absentEvening;
+      $('pAbsent').textContent = abs ? '↩ İzni Düzenle' : '🚫 Bugün Binmeyecek';
+      this.handleEvents(doc);
+    },
+    handleEvents(doc) {
+      const key = 'pinhan.pseen.' + App.sess.phone + '.' + App.sess.code, evs = doc.events;
+      const stored = localStorage.getItem(key), seen = stored != null ? +stored : (evs.length ? evs[evs.length - 1].id : 0);
+      const titles = { approach: '🚌 Servis yaklaşıyor', arrived: '🔔 Servis kapıda', picked: '✅ Servise bindi', dropped: '🏠 Teslim edildi', trip: '🚌 Sefer' };
+      evs.filter((e) => e.id > seen && titles[e.type]).forEach((e) => UI.notify(titles[e.type], e.message));
+      if (evs.length) localStorage.setItem(key, evs[evs.length - 1].id);
+    },
+    absentModal() {
+      const k = App.doc.students.find((x) => x.id === this.kid);
+      const cur = k.absentMorning && k.absentEvening ? 'all' : k.absentMorning ? 'm' : k.absentEvening ? 'e' : 'none';
+      UI.modal(U.esc(k.name) + ' — Servis bildirimi', `<p>Şoförün ekranına anında düşer ve rotadan çıkarılır.</p>
+        <div class="seg" id="seg">${[['m', '🌅 Sabah'], ['e', '🌇 Akşam'], ['all', 'Tüm gün']].map(([v, l]) => `<button data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <button class="btn big warn" id="aSave">Bildir</button><button class="btn" id="aClear">✔ Servisi kullanacak</button>`, (b) => {
+        let val = cur === 'none' ? 'all' : cur;
+        b.querySelector('#seg').onclick = (e) => { const t = e.target.closest('[data-v]'); if (!t) return; val = t.dataset.v; b.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === t)); };
+        const send = async (m, ev) => { try { await B.op(App.sess, 'setAbsence', { id: k.id, morning: m, evening: ev }); UI.closeModal(); UI.toast('Bildirim şoföre iletildi', 'ok'); } catch (e) { UI.toast(e.message, 'err'); } };
+        b.querySelector('#aSave').onclick = () => send(val === 'm' || val === 'all', val === 'e' || val === 'all');
+        b.querySelector('#aClear').onclick = () => send(false, false);
+      });
+    },
+    async sendMyLocation() {
+      try {
+        UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
+        await B.op(App.sess, 'proposeLocation', { id: this.kid, lat: p.lat, lng: p.lng });
+        UI.toast('Yeni ev konumunuz şoför onayına gönderildi', 'ok');
+      } catch (e) { UI.toast(e.message, 'err'); }
+    },
+    logModal() {
+      const ev = App.doc.events.slice().reverse();
+      UI.modal('Bildirimler', ev.length ? ev.map((e) => `<div class="evt"><time>${U.fmtTime(e.ts)}</time><span>${U.esc(e.message)}</span></div>`).join('') : '<p>Henüz bildirim yok.</p>');
+    },
+  };
+
+  /* ---------- Başlangıç ---------- */
+  document.addEventListener('DOMContentLoaded', () => {});
+  if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App) {
+    Capacitor.Plugins.App.addListener('backButton', () => { if (!$('modal').classList.contains('hidden')) UI.closeModal(); else Capacitor.Plugins.App.minimizeApp && Capacitor.Plugins.App.minimizeApp(); });
+  }
+  try { const s = JSON.parse(SS.getItem(SK)); if (s && s.token) { B.state(s).then(() => enter(s)).catch(() => SS.removeItem(SK)); } } catch (e) { /* */ }
+  PN.App = App; PN.Driver = Driver; PN.Parent = Parent;
+})();

@@ -1,0 +1,5 @@
+node_modules/
+android/
+server/*.db
+server/.secret
+__pycache__/

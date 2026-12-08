@@ -1,0 +1,104 @@
+/* Arka uç soyutlaması: LocalBackend (localStorage) ve RemoteBackend (Flask REST).
+   Arayüz: login(code, phone) / state(sess) / op(sess, name, args) / subscribe(sess, cb) */
+window.PN = window.PN || {};
+(function () {
+  const U = PN.U, C = PN.Core;
+  const KEY = 'pinhan.db.v1';
+
+  /** Role göre filtrelenmiş görünüm (sunucudaki ile aynı kural). */
+  function viewFor(doc, role, phone) {
+    const v = JSON.parse(JSON.stringify(doc));
+    if (role === 'parent') {
+      const mine = v.students.filter((s) => U.normPhone(s.parentPhone) === U.normPhone(phone));
+      const ids = new Set(mine.map((s) => s.id));
+      v.students = mine;
+      v.events = v.events.filter((e) => (e.studentId && ids.has(e.studentId)) || e.type === 'trip');
+      if (v.trip) v.trip.order = v.trip.order.filter((i) => ids.has(i));
+    }
+    return v;
+  }
+
+  const LocalBackend = {
+    name: 'local',
+    _load() {
+      let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
+      if (!db || !db.vehicles) {
+        db = { vehicles: {} };
+        db.vehicles[PN.MOCK.vehicle.code] = C.makeDoc(PN.MOCK.vehicle, PN.MOCK.students);
+        this._save(db);
+      }
+      return db;
+    },
+    _save(db) { localStorage.setItem(KEY, JSON.stringify(db)); },
+    reset() { localStorage.removeItem(KEY); },
+    async login(code, phone) {
+      code = String(code || '').trim().toUpperCase(); const p = U.normPhone(phone);
+      const doc = this._load().vehicles[code];
+      if (!doc || p.length < 10) throw new Error('Servis kodu veya telefon numarası hatalı.');
+      let role = null;
+      if (U.normPhone(doc.vehicle.driverPhone) === p) role = 'driver';
+      else if (doc.students.some((s) => U.normPhone(s.parentPhone) === p)) role = 'parent';
+      if (!role) throw new Error('Bu telefon numarası bu serviste kayıtlı değil.');
+      return { code, phone: p, role, token: btoa(JSON.stringify({ code, phone: p, role })) };
+    },
+    async state(sess) {
+      const doc = this._load().vehicles[sess.code];
+      if (!doc) throw new Error('Servis bulunamadı');
+      return viewFor(doc, sess.role, sess.phone);
+    },
+    async op(sess, name, args) {
+      const db = this._load(), doc = db.vehicles[sess.code];
+      if (!C.ops[name]) throw new Error('Bilinmeyen işlem: ' + name);
+      const res = C.ops[name](doc, args || {}, { role: sess.role, phone: sess.phone });
+      this._save(db);
+      return res;
+    },
+    subscribe(sess, cb) {
+      let alive = true, last = '';
+      const tick = async () => {
+        if (!alive) return;
+        try {
+          const s = await this.state(sess), j = JSON.stringify(s);
+          if (j !== last) { last = j; cb(s); }
+        } catch (e) { cb(null, e); }
+      };
+      const onStorage = (e) => { if (e.key === KEY) tick(); };
+      window.addEventListener('storage', onStorage);
+      const iv = setInterval(tick, 1000); tick();
+      return () => { alive = false; clearInterval(iv); window.removeEventListener('storage', onStorage); };
+    },
+  };
+
+  const RemoteBackend = {
+    name: 'remote',
+    async _req(path, opts) {
+      const r = await fetch(PN.CONFIG.API_BASE.replace(/\/$/, '') + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Sunucu hatası (' + r.status + ')');
+      return j;
+    },
+    login(code, phone) {
+      return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, phone }) });
+    },
+    state(sess) { return this._req('/api/state?token=' + encodeURIComponent(sess.token)); },
+    op(sess, name, args) {
+      return this._req('/api/op', { method: 'POST', body: JSON.stringify({ token: sess.token, op: name, args: args || {} }) });
+    },
+    subscribe(sess, cb) {
+      let alive = true, timer = null, last = '';
+      const tick = async () => {
+        if (!alive) return;
+        try { const s = await this.state(sess), j = JSON.stringify(s); if (j !== last) { last = j; cb(s); } }
+        catch (e) { cb(null, e); }
+        if (alive) timer = setTimeout(tick, PN.CONFIG.POLL_INTERVAL_MS);
+      };
+      tick();
+      return () => { alive = false; clearTimeout(timer); };
+    },
+  };
+
+  PN.Backend = PN.CONFIG.BACKEND === 'remote' ? RemoteBackend : LocalBackend;
+  PN.LocalBackend = LocalBackend;
+  PN.viewFor = viewFor;
+  if (typeof module !== 'undefined') module.exports = PN;
+})();

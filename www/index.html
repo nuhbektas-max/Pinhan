@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14213d">
+<title>Okul Servisi Takip</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="toasts" aria-live="polite"></div>
+
+<!-- GİRİŞ -->
+<section id="login" class="screen active">
+  <div class="login-card">
+    <div class="logo">🚌</div>
+    <h1>Okul Servisi Takip</h1>
+    <p class="sub">Servis kodunuz ve telefon numaranızla şifresiz giriş yapın.</p>
+    <label>Servis Kodu<input id="inCode" autocomplete="off" autocapitalize="characters" placeholder="ANK-001"></label>
+    <label>Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
+    <button id="btnLogin" class="btn primary big">Giriş Yap</button>
+    <div id="loginErr" class="err"></div>
+    <div class="demo" id="demoBox">
+      <b>Demo hesapları</b>
+      <button class="chip" data-code="ANK-001" data-phone="05320000001">👨‍✈️ Şoför</button>
+      <button class="chip" data-code="ANK-001" data-phone="05320000011">👪 Veli (Elif)</button>
+      <button class="chip" data-code="ANK-001" data-phone="05320000013">👪 Veli (Zeynep)</button>
+      <small id="backendInfo"></small>
+    </div>
+  </div>
+</section>
+
+<!-- ŞOFÖR -->
+<section id="driver" class="screen">
+  <div id="dMap" class="map"></div>
+  <div class="topbar">
+    <div class="pill" id="dStatus">Sefer yok</div>
+    <div class="pill" id="dSpeed">0 km/s</div>
+    <button class="icon-btn" id="dTheme" title="Gece/gündüz harita">🌓</button>
+    <button class="icon-btn" id="dRecenter" title="Araca odakla">🎯</button>
+    <button class="icon-btn" id="dMenu" title="Menü">☰</button>
+  </div>
+  <div class="sheet" id="dSheet">
+    <div id="dNext" class="next-card"></div>
+    <div class="row">
+      <button class="btn big ok" id="dMainBtn">▶ Seferi Başlat</button>
+    </div>
+    <div class="row" id="dActions"></div>
+    <div class="row small-row">
+      <button class="btn" id="dStudents">👥 Öğrenciler</button>
+      <button class="btn" id="dSim">🧪 Sanal Araç</button>
+      <button class="btn" id="dSettings">⚙️ Ayarlar</button>
+    </div>
+  </div>
+</section>
+
+<!-- VELİ -->
+<section id="parent" class="screen">
+  <div id="pMap" class="map"></div>
+  <div class="topbar">
+    <div class="pill" id="pStatus">Servis bekleniyor</div>
+    <div id="pKids" class="kids"></div>
+    <button class="icon-btn" id="pRecenter" title="Servise odakla">🎯</button>
+    <button class="icon-btn" id="pMenu" title="Menü">☰</button>
+  </div>
+  <div class="sheet" id="pSheet">
+    <div class="grab"></div>
+    <div class="stats">
+      <div><span id="pSpeed">—</span><small>Hız</small></div>
+      <div><span id="pDist">—</span><small>Evinize kalan</small></div>
+      <div><span id="pEta">—</span><small>Tahmini varış</small></div>
+    </div>
+    <div id="pMsg" class="notice"></div>
+    <div class="row">
+      <button class="btn big warn" id="pAbsent">🚫 Bugün Binmeyecek</button>
+      <button class="btn big call" id="pCall">📞 Şoförü Ara</button>
+    </div>
+    <div class="extra">
+      <button class="btn" id="pMyLoc">📍 Ev Konumumu Güncelle</button>
+      <button class="btn" id="pLog">🔔 Bildirimler</button>
+    </div>
+  </div>
+</section>
+
+<!-- MODALLAR -->
+<div id="modal" class="modal hidden"><div class="modal-box"><div class="modal-head"><h2 id="mTitle"></h2><button class="icon-btn" id="mClose">✕</button></div><div id="mBody" class="modal-body"></div></div></div>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/mock-data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/location.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
