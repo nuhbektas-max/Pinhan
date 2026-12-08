@@ -74,6 +74,7 @@ Herkes aynı uygulamayı kurar; **rolü yönetici belirler** (sunucu modunda):
 - **Yönetici** kullanıcı adı + şifreyle girer. Kullanıcıları ⚙ Ayarlar → "👥 Kullanıcılar ve erişim talepleri" ekranından yönetir.
 - **Şoför / veli** girişte **"📝 Erişim iste"** der (servis kodu, ad, telefon, görev). Yönetici talebi görür, görevi (şoför/veli) seçip **onaylar** veya sebep yazarak reddeder; onaylanınca uygulama kendiliğinden açılır (cihazdaki gizli anahtar giriş kodu olur). Yönetici isterse kişiyi kendisi tanımlayıp 6 haneli davet kodu da verebilir.
 - Tanımsız/onaysız kimse giremez; yönetici kaydı silince kişinin oturumu hemen kapanır.
+- **Rota sırası (şoför):** Sefer bitince gerçek sıra kaydedilir (sabah: öğrencinin alındığı sıra, akşam: teslim sırası; aracın o andaki konumuyla). Sonraki sefer **önceki sırayla** başlar, yeni öğrenciler sona eklenir. 📋 Rota ekranından istenirse **"Araca en yakından başla"** seçilir: araç konumuna en yakın öğrenciden başlanır, kalanı en kısa yola göre sıralanır, sabah okul son durak olur. Rota ekranı okula kadar tüm durakları mesafe/süre ve **yol tarifi** düğmeleriyle listeler. Çoklu duraklı tek harita bağlantısı ücretsiz OSM ile mümkün olmadığından yol tarifi durak durak açılır.
 - Role göre ekran: şoför → sefer/GPS/rota/durak; veli → canlı takip, "binmeyecek", çocuk ve ev adresi ekleme (onay yönetici/şoförde); yönetici → izleme, onaylar, öğrenci CRUD, ayarlar (GPS yayını/sefer yok). Sunucu, rol dışı işlemleri reddeder.
 
 

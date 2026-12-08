@@ -28,6 +28,25 @@
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       } catch (e) { /* ses yok */ }
     },
+    unlockAudio() { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { /* */ } },
+    /** Şoföre özel sesli alarm: yüksek bip + Türkçe sesli mesaj + titreşim (+ yerelde ALARM kanalı tonu). */
+    alarm(msg) {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        [0, 0.35, 0.7].forEach((t) => {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = 'square'; o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
+          g.gain.setValueAtTime(0.5, audioCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + t + 0.3);
+          o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.31);
+        });
+      } catch (e) { /* ses yok */ }
+      try { if (navigator.vibrate) navigator.vibrate([500, 200, 500, 200, 500]); } catch (e) { /* */ }
+      try {
+        if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(msg); u.lang = 'tr-TR'; u.volume = 1; u.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+      } catch (e) { /* sesli okuma yok */ }
+      if (native()) { try { Capacitor.registerPlugin('BatteryOptimization').alarm(); } catch (e) { /* */ } }
+    },
     async notify(title, body) {
       UI.toast(title + ' — ' + body, 'alert', 7000); UI.beep();
       if (native()) {
@@ -186,10 +205,11 @@
       if (!this.bound) { this.bind(); this.bound = true; }
       this.map.resize();
     },
-    teardown() { PN.Sim.stop(); PN.Broadcaster.stop(); this.routeKey = ''; this.map && this.map.setVehicle(null); },
+    teardown() { clearInterval(this._wd); this._wd = null; PN.Sim.stop(); PN.Broadcaster.stop(); this.routeKey = ''; this.map && this.map.setVehicle(null); },
     bind() {
       $('dMainBtn').onclick = () => (App.doc && App.doc.trip ? this.confirmEnd() : this.chooseMode());
       $('dStudents').onclick = () => this.studentsModal();
+      $('dRoute').onclick = () => this.routeModal();
       $('dSettings').onclick = () => this.settingsModal();
       $('dSim').onclick = () => this.toggleSim();
       $('dRecenter').onclick = () => this.map.recenterOnVehicle();
@@ -207,15 +227,20 @@
       });
     },
     async startTrip(mode) {
+      UI.unlockAudio(); // alarm sesi için tarayıcı ses izni (kullanıcı dokunuşuyla)
       await this.batteryPrompt();
-      await this.op('startTrip', { mode });
-      this.routeKey = '';
-      if (!PN.Sim.active) {
-        try {
-          if (native()) { const LN = Capacitor.registerPlugin('LocalNotifications'); LN.requestPermissions().catch(() => {}); }
-          await PN.Broadcaster.start((f) => this.onFix(f));
-        } catch (e) { UI.toast(e.message, 'err'); }
-      }
+      this.noResume = true; // bu akış paylaşımı kendisi başlatır
+      this.lastFixAt = Date.now();
+      try {
+        await this.op('startTrip', { mode });
+        this.routeKey = '';
+        if (!PN.Sim.active) {
+          try {
+            if (native()) { const LN = Capacitor.registerPlugin('LocalNotifications'); LN.requestPermissions().catch(() => {}); }
+            await PN.Broadcaster.start((f) => this.onFix(f));
+          } catch (e) { UI.toast(e.message, 'err'); }
+        }
+      } finally { this.noResume = false; }
       UI.toast(MODE_TR[mode] + ' başladı. Konum paylaşılıyor.', 'ok');
     },
     confirmEnd() {
@@ -226,16 +251,46 @@
       });
     },
     async endTrip() {
-      PN.Sim.stop(); await PN.Broadcaster.stop();
-      await this.op('endTrip'); this.routeKey = ''; this.map.setRoute(null); this.map.setVehicle(null);
-      UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
+      this.noResume = true; // sunucu seferi kapatana dek konum paylaşımı yeniden başlamasın
+      try {
+        PN.Sim.stop(); await PN.Broadcaster.stop();
+        await this.op('endTrip'); this.routeKey = ''; this.map.setRoute(null); this.map.setVehicle(null);
+        UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
+      } finally { this.noResume = false; }
+    },
+    /** Sefer sürerken GPS konumu 20 sn gelmezse ya da sunucuya gönderim üst üste başarısız olursa şoföre SESLİ uyarı verir
+        (yalnız şoför; veli/yönetici uygulamasında çalışmaz). Sorun sürdükçe 15 sn'de bir tekrarlar; düzelince bildirir. */
+    watchdog() {
+      if (this._wd) return;
+      this._wd = setInterval(() => {
+        const active = App.doc && App.doc.trip && App.sess && App.sess.role === 'driver' && !PN.Sim.active && PN.Broadcaster.active;
+        if (!active) { this._lostWhy = null; return; }
+        const now = Date.now(), why = now - (this.lastFixAt || now) > 20000 ? 'gps' : (this.netFails || 0) >= 3 ? 'net' : null;
+        if (why) {
+          if (now - (this._lastAlarm || 0) >= 15000 && localStorage.getItem('pinhan.alarm.off') !== '1') {
+            this._lastAlarm = now;
+            UI.alarm(why === 'gps' ? 'Dikkat! Konum sinyali kesildi.' : 'Dikkat! İnternet bağlantısı kesildi.');
+          }
+          if (this._lostWhy !== why) UI.toast(why === 'gps' ? '⚠ Konum sinyali kesildi! GPS ve konum iznini kontrol edin.' : '⚠ İnternet bağlantısı yok; konum velilere gitmiyor.', 'err', 8000);
+          this._lostWhy = why;
+        } else if (this._lostWhy) {
+          this._lostWhy = null; this._lastAlarm = 0; UI.toast('✅ Konum paylaşımı yeniden çalışıyor.', 'ok');
+        }
+      }, 5000);
+    },
+    /** Uygulama sefer sürerken kapanıp açıldıysa (çökme, yeniden başlatma) konum paylaşımını yeniden başlatır. */
+    resumeBroadcast(doc) {
+      if (!doc.trip || App.sess.role !== 'driver' || PN.Broadcaster.active || PN.Sim.active || this.noResume || this._resuming) return;
+      this._resuming = true; this.lastFixAt = Date.now();
+      PN.Broadcaster.start((f) => this.onFix(f)).then(() => UI.toast('Sefer sürüyor: konum paylaşımı yeniden başladı.', 'ok'))
+        .catch((e) => UI.toast(e.message, 'err')).finally(() => { this._resuming = false; });
     },
     onFix(f) {
-      this.lastFix = f; this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
+      this.lastFix = f; this.lastFixAt = Date.now(); this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
       $('dSpeed').textContent = Math.round(f.speed) + ' km/s';
       const lim = App.doc && App.doc.vehicle.speedLimit;
       $('dSpeed').style.background = lim && f.speed > lim ? '#d92d20' : '';
-      B.op(App.sess, 'pushLocation', f).catch(() => {});
+      B.op(App.sess, 'pushLocation', f).then(() => { this.netFails = 0; }).catch(() => { this.netFails = (this.netFails || 0) + 1; });
       if (App.doc) App.doc.live = Object.assign({}, f, { ts: Date.now() });
       this.renderNext(App.doc);
     },
@@ -245,6 +300,7 @@
       try { if ((await BO.isIgnoring()).value) return; } catch (e) { return; }
       await new Promise((res) => {
         UI.modal('Pil kısıtlamasını kaldırın', `<p>Ekran kapalıyken veya başka uygulamadayken konumun kesilmemesi için bu uygulamayı <b>pil optimizasyonundan muaf</b> tutmanız gerekir.</p>
+          <small>Xiaomi/Redmi/Oppo/Huawei gibi telefonlarda ayrıca: Ayarlar → Uygulamalar → Okul Servisi → <b>Otomatik başlat</b> açık, <b>Pil tasarrufu: Kısıtlama yok</b>; son uygulamalarda uygulamayı kilitleyin.</small>
           <button class="btn big ok" id="bAllow">Ayarı Aç</button><button class="btn" id="bLater">Şimdilik geç</button>`, (b) => {
           b.querySelector('#bAllow').onclick = async () => { await BO.request().catch(() => {}); localStorage.setItem('pinhan.battery.ok', '1'); UI.closeModal(); res(); };
           b.querySelector('#bLater').onclick = () => { UI.closeModal(); res(); };
@@ -256,8 +312,11 @@
     async toggleSim() {
       if (PN.Sim.active) { PN.Sim.stop(); $('dSim').textContent = '🧪 Sanal Araç'; UI.toast('Sanal araç durduruldu'); return; }
       let doc = App.doc;
-      if (!doc.trip) { await PN.Broadcaster.stop(); await this.op('startTrip', { mode: 'morning' }); doc = await B.state(App.sess); App.doc = doc; }
-      await this.computeRoute(true);
+      this.noResume = true; // sanal araç hazırlanırken gerçek GPS devreye girmesin
+      try {
+        if (!doc.trip) { await PN.Broadcaster.stop(); await this.op('startTrip', { mode: 'morning' }); doc = await B.state(App.sess); App.doc = doc; }
+        await this.computeRoute(true);
+      } finally { this.noResume = false; }
       const doc2 = App.doc, mode = doc2.trip.mode, school = doc2.vehicle.school;
       const stopsOrdered = (doc2.trip.order || []).map((id) => doc2.students.find((s) => s.id === id)).filter(Boolean);
       const path = this.routePath.length > 1 ? this.routePath : [school, ...stopsOrdered];
@@ -270,28 +329,93 @@
       if (!doc.trip) return [];
       return C.routeStudents(doc, doc.trip.mode).filter((s) => (doc.trip.mode === 'morning' ? ['waiting', 'arrived'].includes(s.stopState) : s.stopState === 'picked'));
     },
+    /** Rota sırası tercihi: 'saved' = önceki seferin (gün) sırası, 'nearest' = araca en yakın öğrenciden başla.
+        Tercih yoksa: kayıtlı sıra varsa o, yoksa en yakından. */
+    routeMode(doc) {
+      const pref = localStorage.getItem('pinhan.routemode'), mode = doc.trip ? doc.trip.mode : 'morning';
+      const has = !!((doc.savedOrder || {})[mode] || { ids: [] }).ids.length;
+      return has && pref !== 'nearest' ? 'saved' : 'nearest';
+    },
+    /** Duraklar için sıralama: {ordered:[stop], why:'saved'|'nearest'} — rota servisinden bağımsız (ağ yok → yine çalışır). */
+    async orderStops(doc, origin, stops, dest, mode) {
+      const byId = new Map(stops.map((s) => [s.id, s])), saved = ((doc.savedOrder || {})[mode] || { ids: [] }).ids;
+      if (this.routeMode(doc) === 'saved') {
+        const first = saved.filter((id) => byId.has(id)).map((id) => byId.get(id)), rest = stops.filter((s) => !saved.includes(s.id)); // yeni öğrenciler sona, en yakın komşu sırasıyla
+        return { ordered: first.concat(U.nearestOrder(first.length ? first[first.length - 1] : origin, rest)), why: 'saved' };
+      }
+      const near = U.nearestOrder(origin, stops)[0], rest = stops.filter((s) => s.id !== near.id); // araca en yakın öğrenciyle başla, kalanı en kısa tura göre
+      let tail = [];
+      if (rest.length) { try { tail = (await PN.Maps.route(near, rest, dest)).order.map((id) => byId.get(id)); } catch (e) { tail = U.nearestOrder(near, rest); } }
+      return { ordered: [near, ...tail], why: 'nearest' };
+    },
     async computeRoute(force) {
       const doc = App.doc; if (!doc || !doc.trip || this.routing) return;
       const rem = this.remaining(doc), mode = doc.trip.mode, school = doc.vehicle.school;
-      const key = mode + ':' + rem.map((s) => s.id).sort().join(',');
+      const key = mode + ':' + this.routeMode(doc) + ':' + rem.map((s) => s.id).sort().join(',');
       if (!force && key === this.routeKey) return;
       this.routing = true; this.routeKey = key;
       try {
         const origin = doc.live ? { lat: doc.live.lat, lng: doc.live.lng } : { lat: school.lat, lng: school.lng };
-        const stops = rem.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng }));
+        const stops = rem.map((s) => ({ id: s.id, lat: s.lat, lng: s.lng })), dest = mode === 'morning' ? { lat: school.lat, lng: school.lng } : null;
         let order, path;
         if (!stops.length) { order = []; path = mode === 'morning' ? [origin, school] : []; }
         else {
-          try { const r = await PN.Maps.route(origin, stops, mode === 'morning' ? { lat: school.lat, lng: school.lng } : null); order = r.order; path = r.path; }
-          catch (e) { // Directions yok → en yakın komşu yedeği
-            const o = U.nearestOrder(origin, stops); order = o.map((s) => s.id);
-            path = [origin, ...o].concat(mode === 'morning' ? [school] : []);
-          }
+          const { ordered } = await this.orderStops(doc, origin, stops, dest, mode);
+          order = ordered.map((s) => s.id);
+          const straight = [origin, ...ordered].concat(dest ? [school] : []);
+          // sıra hemen yazılır (rota servisi yavaş/yok olsa da ekran doğru sırayı gösterir); gerçek yol çizgisi gelince güncellenir
+          await B.op(App.sess, 'setRoute', { routePolyline: U.encodePath(straight), order }); App.doc = await B.state(App.sess); this.renderNext(App.doc);
+          try { path = (await PN.Maps.routeOrdered(origin, ordered, dest)).path; } // sırayla gerçek yol çizgisi
+          catch (e) { path = straight; } // rota servisi yok → düz çizgi
         }
         this.routePath = path;
         await B.op(App.sess, 'setRoute', { routePolyline: U.encodePath(path), order });
         App.doc = await B.state(App.sess);
       } finally { this.routing = false; }
+    },
+
+    /** "Rota": sıra tercihi + okula kadar tüm duraklar (mesafe/süre) ve yol tarifi düğmeleri. */
+    routeModal() {
+      const draw = () => {
+        const doc = App.doc, t = doc.trip, mode = t ? t.mode : 'morning', school = doc.vehicle.school, body = $('mBody');
+        const saved = ((doc.savedOrder || {})[mode] || { ids: [], ts: 0 }), cur = this.routeMode(doc), isDriver = App.sess.role === 'driver';
+        const from = doc.live || (mode === 'morning' ? null : school);
+        let list;
+        if (t) list = (t.order || []).map((id) => doc.students.find((s) => s.id === id)).filter((s) => s && this.remaining(doc).some((r) => r.id === s.id));
+        else { // sefer yokken önizleme: kayıtlı sıra (yoksa listedeki sıra)
+          const sv = saved.ids.map((id) => doc.students.find((s) => s.id === id)).filter(Boolean);
+          list = cur === 'saved' ? sv.concat(doc.students.filter((s) => !saved.ids.includes(s.id))) : doc.students.slice();
+          list = list.filter((s) => C.hasLoc(s) && !C.isAbsent(s, mode));
+        }
+        let prev = from, total = 0, secs = 0;
+        const rows = list.map((s, i) => {
+          const d = prev ? U.roadDist(prev, s) : null, e = d != null ? U.etaSec(d, 30) : null;
+          if (d != null) { total += d; secs += e; } prev = s;
+          return `<div class="card"><div class="top"><div style="flex:1"><div class="nm">${i + 1}. ${U.esc(s.name)} <small>${U.esc(s.cls || '')}</small></div>
+            <small>${U.esc(s.address || 'Adres yok')}</small></div><div style="text-align:right"><b>${d != null ? U.fmtDist(d) : '—'}</b><br><small>${e != null ? '~' + U.fmtEta(e) : ''}</small></div></div>
+            <div class="btnrow"><button class="btn sm" data-nav="${s.id}">🧭 Yol tarifi</button></div></div>`;
+        }).join('');
+        let sch = '';
+        if (mode === 'morning') {
+          const d = prev ? U.roadDist(prev, school) : null; if (d != null) { total += d; secs += U.etaSec(d, 30); }
+          sch = `<div class="card"><div class="top"><div style="flex:1"><div class="nm">🏫 ${U.esc(school.name)}</div><small>Son durak: okul</small></div><div style="text-align:right"><b>${d != null ? U.fmtDist(d) : '—'}</b></div></div>
+            <div class="btnrow"><button class="btn sm" data-nav="school">🧭 Okula yol tarifi</button></div></div>`;
+        }
+        const when = saved.ts ? new Date(saved.ts).toLocaleDateString('tr-TR') : '';
+        body.innerHTML = (isDriver ? `<div class="btnrow"><button class="btn sm ${cur === 'saved' ? 'primary' : ''}" data-mode="saved" ${saved.ids.length ? '' : 'disabled'}>📋 Önceki sıra${when ? ' (' + when + ')' : ''}</button>
+            <button class="btn sm ${cur === 'nearest' ? 'primary' : ''}" data-mode="nearest">📍 Araca en yakından başla</button></div>
+            <small>${cur === 'saved' ? 'Önceki seferdeki ' + (mode === 'morning' ? 'alış' : 'teslim') + ' sırası kullanılıyor; yeni öğrenciler sona eklenir.' : 'Araç konumuna en yakın öğrenciden başlanır, kalan öğrenciler en kısa yola göre sıralanır.'}</small>` : '')
+          + `<b>${t ? 'Sıradaki duraklar' : 'Sefer önizlemesi'} · ${list.length} öğrenci${mode === 'morning' ? ' + okul' : ''}</b>
+          <small>Toplam yaklaşık ${U.fmtDist(total)} · ~${U.fmtEta(secs)} (tahmini)</small>` + (rows + sch || '<p>Gösterilecek durak yok.</p>');
+      };
+      UI.modal('Rota', '', (b) => {
+        draw();
+        b.onclick = async (e) => {
+          const m = e.target.closest('[data-mode]'), n = e.target.closest('[data-nav]');
+          if (m && !m.disabled) { localStorage.setItem('pinhan.routemode', m.dataset.mode); this.routeKey = ''; if (App.doc.trip) await this.computeRoute(true); draw(); }
+          if (n) { const doc = App.doc, st = n.dataset.nav === 'school' ? doc.vehicle.school : doc.students.find((s) => s.id === n.dataset.nav); if (st) this.navigate(st); }
+        };
+      });
     },
 
     /* --- ekran --- */
@@ -301,7 +425,8 @@
       $('dStatus').classList.toggle('live', !!t);
       const mb = $('dMainBtn'); mb.textContent = t ? '⏹ Seferi Bitir' : '▶ Seferi Başlat'; mb.className = 'btn big ' + (t ? 'bad' : 'ok');
       if (!PN.Sim.active) $('dSim').textContent = '🧪 Sanal Araç';
-      if (t) this.computeRoute();
+      if (t) { this.computeRoute(); this.resumeBroadcast(doc); }
+      if (App.sess.role === 'driver') this.watchdog();
       this.handleEvents(doc);
       this.renderNext(doc); this.renderMap(doc);
       if (!this.studentsOpen) return; // modal açıkken yeniden çizilmez
@@ -508,6 +633,7 @@
         <b>Yedekleme / Toplu yükleme</b>
         <div class="btnrow"><button class="btn sm" id="xJson">⬇ JSON</button><button class="btn sm" id="xCsv">⬇ CSV</button><label class="btn sm" style="display:flex;align-items:center;justify-content:center;color:var(--ink)">⬆ İçe aktar<input id="xImp" type="file" accept=".json,.csv" hidden></label></div>
         <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
+        ${App.sess.role === 'driver' ? '<label><input type="checkbox" id="sAlarm" style="width:auto"> 🔔 Konum/internet kesilince sesli uyarı ver</label>' : ''}
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
         ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
         ${App.sess.role === 'admin' && B.name === 'remote' ? '<button class="btn" id="sUsers">👥 Kullanıcılar ve erişim talepleri' + ((doc.accessRequests || []).length ? ' (' + doc.accessRequests.length + ' bekliyor)' : '') + '</button>' : ''}
@@ -537,6 +663,7 @@
             UI.toast(list.length + ' öğrenci içe aktarıldı', 'ok'); UI.closeModal();
           } catch (er) { UI.toast('Dosya okunamadı: ' + er.message, 'err'); }
         };
+        const al = b.querySelector('#sAlarm'); if (al) { al.checked = localStorage.getItem('pinhan.alarm.off') !== '1'; al.onchange = () => { if (al.checked) { localStorage.removeItem('pinhan.alarm.off'); UI.alarm('Sesli uyarı açık.'); } else localStorage.setItem('pinhan.alarm.off', '1'); }; }
         const bat = b.querySelector('#sBat'); if (bat) bat.onclick = () => { localStorage.removeItem('pinhan.battery.ok'); UI.closeModal(); this.batteryPrompt(); };
         const us = b.querySelector('#sUsers'); if (us) us.onclick = () => this.usersModal();
         const rs = b.querySelector('#sReset'); if (rs) rs.onclick = () => { if (confirm('Tüm demo verisi sıfırlansın mı?')) { PN.LocalBackend.reset(); logout(); } };

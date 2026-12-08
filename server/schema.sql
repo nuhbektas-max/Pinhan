@@ -123,3 +123,11 @@ CREATE TABLE IF NOT EXISTS access_requests (       -- Kullanıcının uygulamada
   ts INTEGER NOT NULL,
   UNIQUE (vehicle_id, phone)
 );
+
+CREATE TABLE IF NOT EXISTS route_memory (         -- Son tamamlanan seferdeki öğrenci sırası (sabah: alış sırası, akşam: teslim sırası) + durak konumları
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK (mode IN ('morning','evening')),
+  stops TEXT NOT NULL,                             -- JSON: [{"id","lat","lng"}] (lat/lng: aracın o öğrenciyi aldığı/bıraktığı gerçek konum)
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (vehicle_id, mode)
+);

@@ -219,6 +219,9 @@ def build_state(v, a):
                 i["code"] = ""
         out["accessRequests"] = [{"id": r["id"], "phone": r["phone"], "name": r["name"], "role": r["role"], "ts": r["ts"]}
                                  for r in d.execute("SELECT * FROM access_requests WHERE vehicle_id=? AND status='pending' ORDER BY ts", (v["id"],))]
+    if a["role"] != "parent":  # kayıtlı sıra yalnız şoför/yönetici içindir
+        out["savedOrder"] = {r["mode"]: {"ids": [x["id"] for x in json.loads(r["stops"])], "ts": r["ts"]}
+                             for r in d.execute("SELECT * FROM route_memory WHERE vehicle_id=?", (v["id"],))}
     if a["role"] != "parent":  # yönetici bilgisi veliye gitmez
         out["vehicle"]["adminName"], out["vehicle"]["adminPhone"] = v["admin_name"], v["admin_phone"]
     return out
@@ -354,6 +357,19 @@ def op_setRoute(v, a, args):
                      (args.get("routePolyline", ""), json.dumps(args.get("order") or []), t["id"]))
 
 
+def remember_order(v, t):
+    """Biten seferdeki gerçek sırayı kaydeder: sabah → 'alındı', akşam → 'teslim edildi' olaylarının sırası. Hiç işlem yoksa eski kayıt korunur."""
+    d, typ = db(), "picked" if t["mode"] == "morning" else "dropped"
+    seen, stops = set(), []
+    live = {r["id"] for r in d.execute("SELECT id FROM students WHERE vehicle_id=?", (v["id"],))}
+    for r in d.execute("SELECT student_id, lat, lng FROM trip_logs WHERE trip_id=? AND type=? AND student_id IS NOT NULL ORDER BY id", (t["id"], typ)):
+        if r["student_id"] in live and r["student_id"] not in seen:
+            seen.add(r["student_id"]); stops.append({"id": r["student_id"], "lat": r["lat"], "lng": r["lng"]})
+    if stops:
+        d.execute("INSERT INTO route_memory (vehicle_id, mode, stops, ts) VALUES (?,?,?,?) ON CONFLICT(vehicle_id, mode) DO UPDATE SET stops=excluded.stops, ts=excluded.ts",
+                  (v["id"], t["mode"], json.dumps(stops), now_ms()))
+
+
 def op_endTrip(v, a, args):
     need(a["role"] == "driver")
     t = active_trip(v["id"])
@@ -361,6 +377,7 @@ def op_endTrip(v, a, args):
         return
     add_event(v, "trip", "Sefer sona erdi.")
     d = db()
+    remember_order(v, t)
     d.execute("UPDATE trips SET ended_at=? WHERE id=?", (now_ms(), t["id"]))
     d.execute("UPDATE students SET stop_state='waiting', notified=0 WHERE vehicle_id=?", (v["id"],))
     d.execute("DELETE FROM live_positions WHERE vehicle_id=?", (v["id"],))
@@ -380,7 +397,8 @@ def op_stopAction(v, a, args):
     if not state:
         raise ApiError("Geçersiz işlem")
     db().execute("UPDATE students SET stop_state=? WHERE id=?", (state, s["id"]))
-    add_event(v, typ, msg, s["id"])
+    lp = db().execute("SELECT lat, lng FROM live_positions WHERE vehicle_id=?", (v["id"],)).fetchone()
+    add_event(v, typ, msg, s["id"], lat=lp["lat"] if lp else None, lng=lp["lng"] if lp else None)  # araç konumu: sonraki gün sırası için
 
 
 def op_dropAllAtSchool(v, a, args):
@@ -539,6 +557,7 @@ def op_deleteAllStudents(v, a, args):
     d = db()
     d.execute("DELETE FROM students WHERE vehicle_id=?", (v["id"],))
     d.execute("DELETE FROM parents WHERE vehicle_id=?", (v["id"],))
+    d.execute("DELETE FROM route_memory WHERE vehicle_id=?", (v["id"],))
 
 
 def op_deleteStudent(v, a, args):

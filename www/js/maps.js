@@ -29,6 +29,8 @@ window.PN = window.PN || {};
     /** Rota sırası (OSRM /trip). origin {lat,lng}; stops [{id,lat,lng}]; destination verilirse son durak odur.
         Dönüş: {order:[ids], path:[{lat,lng}]} */
     route(origin, stops, destination) { return osrmRoute(origin, stops, destination); },
+    /** Verilen SIRAYLA yol (OSRM /route): origin → stops (sırayla) → destination. Dönüş: {path, legs:[{dist(m), dur(sn)}]} */
+    routeOrdered(origin, stops, destination) { return osrmOrdered(origin, stops, destination); },
   };
 
   // --- OSM servisleri (Nominatim: en fazla 1 istek/sn → sıraya alınır)
@@ -54,6 +56,16 @@ window.PN = window.PN || {};
     // waypoints[i].waypoint_index = i. girdi noktasının gezi sırası
     const ranked = j.waypoints.map((w, i) => ({ i, k: w.waypoint_index })).filter((x) => x.i >= 1 && x.i <= stops.length).sort((a, b) => a.k - b.k);
     return { order: ranked.map((x) => stops[x.i - 1].id), path: U.decodePath(j.trips[0].geometry) };
+  }
+
+  async function osrmOrdered(origin, stops, destination) {
+    const pts = [origin, ...stops].concat(destination ? [destination] : []);
+    if (pts.length < 2) throw new Error('Durak yok');
+    const coords = pts.map((p) => p.lng.toFixed(6) + ',' + p.lat.toFixed(6)).join(';');
+    const r = await fetch(PN.CONFIG.OSRM_URL + '/route/v1/driving/' + coords + '?overview=full&geometries=polyline&steps=false');
+    if (!r.ok) throw new Error('Rota servisi hatası (' + r.status + ')');
+    const j = await r.json(); if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('Rota hesaplanamadı (' + j.code + ')');
+    return { path: U.decodePath(j.routes[0].geometry), legs: (j.routes[0].legs || []).map((l) => ({ dist: l.distance, dur: l.duration })) };
   }
 
   /* ------------------------------------------------------------------ görünüm */
