@@ -1,6 +1,6 @@
 # Okul Servisi Canlı Takip ve Akıllı Güzergâh Sistemi
 
-Şoförün GPS konumunu velilerle gerçek zamanlı paylaşan, öğrenci evlerini haritada işaretleyip rota öneren, Capacitor ile **Android APK** olarak paketlenen uygulama. Roller: **Şoför/Yönetici** ve **Veli** (Servis Kodu + Telefon ile şifresiz giriş).
+Şoförün GPS konumunu velilerle gerçek zamanlı paylaşan, öğrenci evlerini haritada işaretleyip rota öneren, Capacitor ile **Android APK** olarak paketlenen uygulama. Roller: **Şoför**, **Yönetici** ve **Veli** (Servis Kodu + Telefon ile şifresiz giriş).
 
 ## Hızlı deneme (sunucu ve Android gerekmez)
 ```bash
@@ -15,6 +15,9 @@ Hesap, anahtar veya kart gerekmez: Leaflet (yerel, `www/vendor/leaflet`, v1.9.4)
 
 **OSM sınırları:** herkese açık OSM karo, OSRM ve Nominatim sunucuları yalnızca hafif kullanım içindir (Nominatim ≤1 istek/sn; yoğun/ticari uygulama trafiğine izin vermez). Trafik bilgisi yoktur, Türkiye adres kalitesi ticari haritalardan düşük olabilir (haritadan seçme her zaman çalışır). Yoğun kullanımda `OSM_TILE_URL`, `OSRM_URL`, `NOMINATIM_URL` değerlerini kendi/ücretli sunucunuza (MapTiler, Stadia, kendi OSRM'iniz…) çevirin. Gece teması CARTO karolarını kullanır (atıf şartı vardır).
 
+## Ev adresi / konumu (veli)
+Veli, "📍 Ev Adresi / Konumu" ekranından adresi yazıp (Nominatim ile aranır) ya da şu anki konumunu kullanarak çocuğunun ev konumunu **doğrudan** günceller; şoför onayı gerekmez (`setHome`). Yalnızca o çocuğun velisi, şoför veya yönetici kullanabilir; her değişiklik olay günlüğüne düşer. Şoför/yönetici, öğrenci düzenlemede de konumu haritadan, adresten veya anlık konumdan ayarlayabilir.
+
 ## Gerçek (çok cihazlı) çalışma — Flask + SQLite
 ```bash
 pip install -r server/requirements.txt
@@ -25,9 +28,9 @@ python3 server/app.py          # :5000, ilk açılışta şema + Ankara örnek v
 ## Android APK — üç ayrı uygulama
 | Uygulama | Paket adı | Kim kullanır | Yapabildikleri |
 |---|---|---|---|
-| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", ev konumu önerisi, çocuk fotoğrafı, şoförü arama |
+| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", **ev adresini/konumunu kendisi girme** (onaysız), "Konumum", çocuk fotoğrafı, şoförü arama |
 | **Servis Şoför** | `tr.okulservisi.sofor` | Şoför | Sefer başlat/bitir, arka plan GPS yayını, rota, durak işlemleri, öğrenci yönetimi, sanal araç |
-| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, öğrenci CRUD + JSON/CSV, ayarlar, konum onayı, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
+| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, öğrenci CRUD + JSON/CSV, ayarlar, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
 
 Her APK yalnızca kendi rolünün girişini kabul eder (yanlış rol: "Bu uygulama yalnızca … hesapları içindir"). Rol, flavor'un kendi `role.js` dosyasıyla APK'ya sabitlenir; web/demo sürümü (`www/js/role.js` = `null`) tüm rolleri kabul eder. Yönetici telefonu araç kaydında (`admin_phone`) tanımlanır; veliye gönderilmez. Sunucu, sefer/GPS işlemlerini (`startTrip`, `pushLocation`, `stopAction`…) yönetici ve veliye ayrıca reddeder.
 
@@ -40,7 +43,7 @@ Release betiği ilk çalıştırmada `keystore/release.jks` ve `keystore.propert
 - İzinler: `android-additions/AndroidManifest-additions.xml`. Arka plan konumu: `@capacitor-community/background-geolocation`. Pil muafiyeti: özel `BatteryOptimization` eklentisi (şoför).
 
 ## Push bildirimleri (FCM)
-1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adı `tr.okulservisi.takip`), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
+1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adları `tr.okulservisi.veli`, `.sofor`, `.yonetici`; üçünü de ekleyin), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
 2. Firebase → Proje ayarları → Hizmet hesapları → özel anahtar JSON'u indirin; sunucuda:
 ```bash
 pip install -r server/requirements.txt
@@ -66,10 +69,11 @@ Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/sile
 | Harita (OSM), rota, adres arama, interpolasyonlu servis ikonu | `www/js/maps.js` |
 | Arka plan GPS yayını + sanal araç | `www/js/location.js` |
 | Şoför/veli arayüzü, JSON/CSV yedek | `www/js/app.js` |
-| Testler | `npm test` (`tests/`) |
+| Testler | `npm test` (`tests/core.test.js`), `python3 -m unittest tests.test_server` |
 
 ## Bilinen sınırlar (dürüst notlar)
 - **Push (FCM) kurulum gerektirir:** Kodu hazır, ama Firebase projesi sizin olmalı (aşağıdaki "Push bildirimleri" bölümü). Kurulmazsa uygulama açıkken yerel bildirim + ses çalışır, kapalıyken bildirim gelmez.
 - Veli ETA'sı kuş uçuşu×1,3 ve güncel hızdan (20–60 km/s) hesaplanır; trafikli canlı ETA değildir. Şoför ekranındaki rota OSRM ile hesaplanır.
 - Şifresiz giriş (kod + telefon) tahmin edilebilir; üretimde SMS OTP eklenmesi önerilir. Sunucuyu HTTPS arkasında çalıştırın.
-- Bu ortamda Android SDK olmadığından APK derlenmedi; web arayüzü ve sunucu test edildi (`npm test`, tarayıcı duman testi).
+- APK'lar derlenip imzalandı ancak **gerçek bir cihazda/emülatörde denenmedi**; web arayüzü ve sunucu test edildi (`npm test`: 17 JS testi, `python3 -m unittest tests.test_server`: 4 test, tarayıcı duman testi). OSM sunucularına bu geliştirme ortamından erişilemediği için gerçek karo/rota/adres çağrıları testlerde sahte yanıtla denendi.
+- Eski `proposeLocation`/`resolveLocation` (konum önerisi + onay) arka uçta durur ama veli arayüzü artık `setHome` kullanır.
