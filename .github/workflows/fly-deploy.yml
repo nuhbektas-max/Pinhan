@@ -1,0 +1,18 @@
+# main'e her birleştirmede Fly.io'ya otomatik dağıtır; Actions sekmesinden "Run workflow" ile elle de başlatılır.
+# Gerekli: GitHub → Settings → Secrets and variables → Actions → FLY_API_TOKEN
+# (anahtar: https://fly.io/apps/pinhan/tokens)
+name: Fly dağıtımı
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency: fly-deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

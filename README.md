@@ -56,6 +56,7 @@ API_BASE=https://pinhan.fly.dev node scripts/make-local-config.js
 ./scripts/release-android.sh --aab
 ```
 - **Fly panelinden (GitHub ile) dağıtıyorsanız:** *Secrets* bölümüne `PINHAN_SECRET`, `DRIVER_PHONE`, `ADMIN_USER`, `ADMIN_PASSWORD` değerlerini girin, sonra *Retry from latest commit (main)* deyin. `pinhan_data` diski (1 GB) `fly.toml`'daki `initial_size` sayesinde dağıtım sırasında otomatik oluşturulur; oluşmazsa `fly volumes create pinhan_data --size 1 --region fra -a pinhan` komutunu kullanın (panelde disk oluşturma düğmesi yoktur).
+- **Otomatik dağıtım:** `.github/workflows/fly-deploy.yml` her `main` birleştirmesinde Fly'a dağıtır (GitHub Actions → Fly dağıtımı → Run workflow ile elle de). Bir kez `FLY_API_TOKEN` secret'ı gerekir: Fly'da https://fly.io/apps/pinhan/tokens ile anahtar oluşturun, GitHub'da Settings → Secrets and variables → Actions'a ekleyin. Panelden ilk kurulum sonrası yeni sürümler kendiliğinden yüklenmez.
 - İlk açılışta ANK-001 servisi, boş öğrenci listesiyle oluşur; şoför telefonu ve yönetici şifresi `fly secrets` değerlerinden uygulanır (değiştirmek için `fly secrets set` ile yeniden yazın).
 - Yedek: `fly ssh sftp get /data/pinhan.db` ile veritabanını indirin (düzenli yedek alın).
 - Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak verilir.
