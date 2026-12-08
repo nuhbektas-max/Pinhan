@@ -10,8 +10,9 @@ primary_region = "fra"
   PORT = "8080"
 
 [mounts]
-  source = "pinhan_data"        # fly volumes create pinhan_data --size 1 --region fra
+  source = "pinhan_data"        # yoksa dağıtım sırasında otomatik oluşturulur (panelde disk oluşturma düğmesi yok)
   destination = "/data"
+  initial_size = "1gb"
 
 [http_service]
   internal_port = 8080

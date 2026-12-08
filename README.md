@@ -54,7 +54,7 @@ Sonra APK'yı sunucuya bağlayarak derleyin (adres repoya yazılmaz; gitignore'l
 API_BASE=https://pinhan.fly.dev node scripts/make-local-config.js
 ./scripts/release-android.sh --aab
 ```
-- **Fly panelinden (GitHub ile) dağıtıyorsanız:** önce panelde *Volumes* bölümünden `pinhan_data` adlı 1 GB disk oluşturun (bölge `fra`, `fly.toml`'daki `primary_region` ile aynı), *Secrets* bölümüne `PINHAN_SECRET`, `DRIVER_PHONE`, `ADMIN_USER`, `ADMIN_PASSWORD` değerlerini girin, sonra *Retry from latest commit (main)* deyin.
+- **Fly panelinden (GitHub ile) dağıtıyorsanız:** *Secrets* bölümüne `PINHAN_SECRET`, `DRIVER_PHONE`, `ADMIN_USER`, `ADMIN_PASSWORD` değerlerini girin, sonra *Retry from latest commit (main)* deyin. `pinhan_data` diski (1 GB) `fly.toml`'daki `initial_size` sayesinde dağıtım sırasında otomatik oluşturulur; oluşmazsa `fly volumes create pinhan_data --size 1 --region fra -a pinhan` komutunu kullanın (panelde disk oluşturma düğmesi yoktur).
 - İlk açılışta ANK-001 servisi, boş öğrenci listesiyle oluşur; şoför telefonu ve yönetici şifresi `fly secrets` değerlerinden uygulanır (değiştirmek için `fly secrets set` ile yeniden yazın).
 - Yedek: `fly ssh sftp get /data/pinhan.db` ile veritabanını indirin (düzenli yedek alın).
 - Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak verilir.
