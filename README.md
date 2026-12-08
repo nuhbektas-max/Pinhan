@@ -38,8 +38,8 @@ Veli, şoför ve yöneticinin birbirini görmesi için sunucu şarttır. Aşağ�
 ```bash
 # 1) flyctl kurun ve giriş yapın: https://fly.io/docs/flyctl/install/
 fly auth login
-# 2) Uygulamayı oluşturun (adı kendinize göre seçin; fly.toml'daki "okul-servisi-CHANGEME" güncellenir)
-fly launch --no-deploy --copy-config --name okul-servisi-adiniz
+# 2) Uygulamayı oluşturun (ad yalnızca küçük harf/rakam/tire; fly.toml'daki `app = "pinhan"` ile aynı olmalı)
+fly launch --no-deploy --copy-config --name pinhan
 # 3) Kalıcı disk (SQLite verisi burada durur — yoksa her dağıtımda veri silinir)
 fly volumes create pinhan_data --size 1 --region fra
 # 4) Gizli ayarlar (repoya girmez)
@@ -47,13 +47,14 @@ fly secrets set PINHAN_SECRET="$(openssl rand -hex 32)" \
   DRIVER_PHONE=05xxxxxxxxx ADMIN_USER=admin ADMIN_PASSWORD='sifreniz'
 # 5) Dağıtım — tek makine (SQLite)
 fly deploy --ha=false
-fly status      # adres: https://okul-servisi-adiniz.fly.dev  →  /api/health "ok" dönmeli
+fly status      # adres: https://pinhan.fly.dev  →  /api/health "ok" dönmeli
 ```
 Sonra APK'yı sunucuya bağlayarak derleyin (adres repoya yazılmaz; gitignore'lu `local.config.js`'e gider):
 ```bash
-API_BASE=https://okul-servisi-adiniz.fly.dev node scripts/make-local-config.js
+API_BASE=https://pinhan.fly.dev node scripts/make-local-config.js
 ./scripts/release-android.sh --aab
 ```
+- **Fly panelinden (GitHub ile) dağıtıyorsanız:** önce panelde *Volumes* bölümünden `pinhan_data` adlı 1 GB disk oluşturun (bölge `fra`, `fly.toml`'daki `primary_region` ile aynı), *Secrets* bölümüne `PINHAN_SECRET`, `DRIVER_PHONE`, `ADMIN_USER`, `ADMIN_PASSWORD` değerlerini girin, sonra *Retry from latest commit (main)* deyin.
 - İlk açılışta ANK-001 servisi, boş öğrenci listesiyle oluşur; şoför telefonu ve yönetici şifresi `fly secrets` değerlerinden uygulanır (değiştirmek için `fly secrets set` ile yeniden yazın).
 - Yedek: `fly ssh sftp get /data/pinhan.db` ile veritabanını indirin (düzenli yedek alın).
 - Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak verilir.

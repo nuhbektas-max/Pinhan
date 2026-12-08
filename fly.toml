@@ -1,5 +1,5 @@
-# Fly.io: `fly launch --no-deploy --copy-config` ile uygulama adınızı alın, ardından README "Sunucu kurulumu" adımları.
-app = "okul-servisi-CHANGEME"
+# Fly.io: uygulama adı yalnızca küçük harf, rakam ve tire içerebilir. Panelde farklı bir ad kullanıyorsanız burayı onunla aynı yapın.
+app = "pinhan"
 primary_region = "fra"
 
 [build]
