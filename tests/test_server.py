@@ -50,6 +50,7 @@ class Api(unittest.TestCase):
         # biniş + konum önerisi
         self.op(dt, "stopAction", id=kid["id"], action="picked")
         self.assertTrue([e for e in self.state(pt)["events"] if e["type"] == "picked"])
+        self.op(pt, "setHome", id=kid["id"], lat=40.1, lng=32.9, address="Test Mah.")
         self.op(pt, "proposeLocation", id=kid["id"], lat=39.9, lng=32.8)
         self.assertIsNotNone(self.state(dt)["students"][2]["pendingLoc"])
         self.op(dt, "resolveLocation", id=kid["id"], approve=True)
@@ -122,6 +123,37 @@ class Photos(unittest.TestCase):
         op(dt, "upsertStudent", student=dict(elif_, name="Elif Y"))                                   # şoför düzenlemesi fotoğrafı silmez
         self.assertEqual(get(p1).status_code, 200)
         self.assertEqual(op(p1, "setPhoto", id=elif_["id"], photo="").status_code, 200); self.assertEqual(get(p1).status_code, 404)
+
+
+class Admin(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        srv.init_db(); srv.seed()
+
+    def test_admin(self):
+        c = srv.app.test_client()
+        r = c.post("/api/login", json={"code": "ANK-001", "phone": "0532 000 00 99"}); self.assertEqual(r.get_json()["role"], "admin")
+        at = r.get_json()["token"]; dt = c.post("/api/login", json={"code": "ANK-001", "phone": "05320000001"}).get_json()["token"]
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        self.assertEqual(op(at, "setSettings", geofenceM=250).status_code, 200)
+        self.assertEqual(op(at, "upsertStudent", student={"name": "Y", "parentName": "P", "parentPhone": "05321110000"}).status_code, 200)
+        self.assertEqual(c.get("/api/state", query_string={"token": at}).get_json()["vehicle"]["geofenceM"], 250)
+        for o, a in [("startTrip", {"mode": "morning"}), ("pushLocation", {"lat": 1, "lng": 1}), ("endTrip", {}), ("setRoute", {})]:
+            self.assertEqual(op(at, o, **a).status_code, 403, o)
+        st = c.get("/api/state", query_string={"token": at}).get_json()
+        self.assertIn("adminPhone", st["vehicle"])
+        pt = c.post("/api/login", json={"code": "ANK-001", "phone": "05321110000"}).get_json()["token"]
+        self.assertNotIn("adminPhone", c.get("/api/state", query_string={"token": pt}).get_json()["vehicle"])
+        # yönetici push token + şoför olayları (izin bildirimi) yöneticiye de gider
+        sent = []; push.sender = lambda tok, ti, bo, da: (sent.append((tok, da["type"])), "ok")[1]
+        self.assertEqual(op(at, "registerPush", token="ADMIN" + "x" * 20).status_code, 200)
+        sid = next(s["id"] for s in st["students"] if s["name"] == "Y")
+        op(pt, "setAbsence", id=sid, morning=True, evening=False)
+        for th in __import__("threading").enumerate():
+            if th.daemon and th is not __import__("threading").current_thread(): th.join(2)
+        self.assertTrue(any(s[0].startswith("ADMIN") and s[1] == "absence" for s in sent)); push.sender = push.send_fcm
+        # diğer testler için temizlik
+        op(at, "deleteStudent", id=sid); op(at, "setSettings", geofenceM=500); op(at, "unregisterPush", token="ADMIN" + "x" * 20)
 
 
 if __name__ == "__main__":

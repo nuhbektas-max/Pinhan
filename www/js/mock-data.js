@@ -1,9 +1,10 @@
 /* Örnek (mock) Ankara güzergâhı — yerel test / simülasyon modu için.
-   Servis kodu: ANK-001 | Şoför: 0532 000 00 01 | Veliler: 0532 000 00 11 ... 16 */
+   Servis kodu: ANK-001 | Şoför: 0532 000 00 01 | Yönetici: 0532 000 00 99 | Veliler: 0532 000 00 11 ... 16 */
 window.PN = window.PN || {};
 PN.MOCK = {
   vehicle: {
     code: 'ANK-001', plate: '06 SRV 001', driverName: 'Mehmet Yılmaz', driverPhone: '05320000001',
+    adminName: 'Ayşe Kara (Müdür Yrd.)', adminPhone: '05320000099',
     school: { name: 'Çankaya Atatürk İlkokulu', lat: 39.9068, lng: 32.8541 },
     geofenceM: 500, speedLimit: 50,
   },

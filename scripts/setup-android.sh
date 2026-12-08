@@ -33,7 +33,62 @@ if lines:
 print('Manifest güncellendi:', len(lines), 'satır eklendi')
 PY
 
+# Üç ayrı uygulama (flavor): veli / sofor / yonetici — farklı paket adı, ad ve (assets üzerinden) sabit rol
+declare -A FNAME=( [veli]="Servis Veli" [sofor]="Servis Şoför" [yonetici]="Servis Yönetici" )
+declare -A FROLE=( [veli]="parent" [sofor]="driver" [yonetici]="admin" )
+for f in veli sofor yonetici; do
+  mkdir -p "android/app/src/$f/assets/public/js" "android/app/src/$f/res/values"
+  printf "window.PN = window.PN || {};\nPN.ROLE = '%s';\n" "${FROLE[$f]}" > "android/app/src/$f/assets/public/js/role.js"
+  cat > "android/app/src/$f/res/values/strings.xml" <<XML
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">${FNAME[$f]}</string>
+    <string name="title_activity_main">${FNAME[$f]}</string>
+</resources>
+XML
+done
+python3 - android/app/build.gradle <<'PY'
+import sys
+p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+if 'productFlavors' not in s:
+    block = """    flavorDimensions "rol"
+    productFlavors {
+        veli     { dimension "rol"; applicationId "tr.okulservisi.veli" }
+        sofor    { dimension "rol"; applicationId "tr.okulservisi.sofor" }
+        yonetici { dimension "rol"; applicationId "tr.okulservisi.yonetici" }
+    }
+"""
+    s = s.replace('    buildTypes {', block + '    buildTypes {', 1)
+    open(p, 'w', encoding='utf-8').write(s)
+    print('build.gradle: veli/sofor/yonetici flavor eklendi')
+PY
+
+# Release imzası: keystore.properties varsa (scripts/release-android.sh üretir) release derlemesi onunla imzalanır
+python3 - android/app/build.gradle <<'PY'
+import sys
+p = sys.argv[1]; s = open(p, encoding='utf-8').read()
+if 'keystore.properties' not in s:
+    block = """    def ksFile = rootProject.file('../keystore.properties')
+    def ks = new Properties()
+    if (ksFile.exists()) { ksFile.withInputStream { ks.load(it) } }
+    signingConfigs {
+        release {
+            if (ksFile.exists()) {
+                storeFile rootProject.file('../' + ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+"""
+    s = s.replace('    buildTypes {', block + '    buildTypes {', 1)
+    s = s.replace('        release {\n            minifyEnabled false', '        release {\n            if (ksFile.exists()) { signingConfig signingConfigs.release }\n            minifyEnabled false', 1)
+    open(p, 'w', encoding='utf-8').write(s)
+    print('build.gradle: release imza ayarı eklendi')
+PY
+
 if [ "${1:-}" = "--apk" ]; then
   (cd android && ./gradlew assembleDebug)
-  echo "APK: android/app/build/outputs/apk/debug/app-debug.apk"
+  echo "Debug APK'lar:"; ls android/app/build/outputs/apk/*/debug/*.apk
 fi

@@ -53,6 +53,12 @@ t('biniş/iniş olayları ve akşam seferi başlangıç durumu', () => {
   C.ops.endTrip(d, {}, D); C.ops.startTrip(d, { mode: 'evening' }, D);
   assert(d.students.every((x) => x.stopState === 'picked'));
 });
+t('veli ev adresini doğrudan ayarlar; yabancı veli ayarlayamaz', () => {
+  const d = doc(), s = d.students[0];
+  C.ops.setHome(d, { id: s.id, lat: 3, lng: 4, address: 'x' }, { role: 'parent', phone: '05320000011' }); assert.equal(s.lat, 3);
+  assert.throws(() => C.ops.setHome(d, { id: s.id, lat: 3, lng: 4 }, { role: 'parent', phone: '05999999999' }));
+  assert.equal(s.address, 'x');
+});
 t('veli konum önerisi onay/ret', () => {
   const d = doc(), s = d.students[0];
   C.ops.proposeLocation(d, { id: s.id, lat: 1, lng: 2 }, { role: 'parent', phone: '05320000011' });
@@ -83,5 +89,18 @@ t('şoför düzenlemesi/içe aktarma fotoğrafı ezmez ya da dışarıdan sokmaz
   assert.equal(s.photo, 'data:image/jpeg;base64,AAAA'); assert.equal(s.name, 'Yeni');
   C.ops.importStudents(d, { students: [{ name: 'X', photo: 'data:image/jpeg;base64,BBBB' }] }, D);
   assert.equal(d.students[d.students.length - 1].photo, '');
+});
+t('yönetici: öğrenci/ayar yönetir, sefer ve GPS işlemlerini yapamaz', () => {
+  const d = doc(), A = { role: 'admin', phone: '05320000099' };
+  C.ops.upsertStudent(d, { student: { name: 'Yeni' } }, A); C.ops.setSettings(d, { geofenceM: 250 }, A);
+  C.ops.setAbsence(d, { id: d.students[0].id, morning: true }, A);
+  assert.equal(d.vehicle.geofenceM, 250); assert.equal(d.students.length, 7);
+  for (const [op, args] of [['startTrip', { mode: 'morning' }], ['pushLocation', { lat: 1, lng: 1 }], ['endTrip', {}], ['setRoute', {}]]) assert.throws(() => C.ops[op](d, args, A), /Yetki/, op);
+  C.ops.startTrip(d, { mode: 'morning' }, D); assert.throws(() => C.ops.stopAction(d, { id: d.students[1].id, action: 'picked' }, A), /Aktif sefer|Yetki/);
+});
+t('yönetici girişi ve veliye yönetici telefonu sızmaz', () => {
+  const d = doc(); assert(d.vehicle.adminPhone);
+  assert.equal(PN.viewFor(d, 'parent', '05320000011').vehicle.adminPhone, undefined);
+  assert.equal(PN.viewFor(d, 'admin', '05320000099').students.length, 6);
 });
 console.log(n + ' test geçti');

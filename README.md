@@ -8,7 +8,7 @@ npm run web            # http://localhost:8080
 ```
 Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli** olarak girin; şoförde **🧪 Sanal Araç**'a basın — araç Ankara güzergâhında yürür, veli sekmesinde canlı hareket, hız/mesafe/ETA ve yaklaşma bildirimleri görünür. Veriler `localStorage`'da tutulur (`BACKEND: 'local'`).
 
-Demo hesapları (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Veliler `0532 000 00 11…16`.
+Demo hesapları (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Yönetici `0532 000 00 99`, Veliler `0532 000 00 11…16`.
 
 ## Harita sağlayıcısı (çift sağlayıcı)
 `www/js/config.js` → `MAP_PROVIDER: 'auto'` (varsayılan):
@@ -25,13 +25,22 @@ python3 server/app.py          # :5000, ilk açılışta şema + Ankara örnek v
 ```
 `config.js`'te `BACKEND: 'remote'` ve `API_BASE` (https sunucu adresiniz) ayarlayın. Şema: `server/schema.sql` (vehicles, parents, students, trips, live_positions, trip_logs). Şoför konumu 3 sn'de bir `pushLocation` ile yazılır; istemciler 2,5 sn'de bir sorgular.
 
-## Android APK
+## Android APK — üç ayrı uygulama
+| Uygulama | Paket adı | Kim kullanır | Yapabildikleri |
+|---|---|---|---|
+| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", ev konumu önerisi, çocuk fotoğrafı, şoförü arama |
+| **Servis Şoför** | `tr.okulservisi.sofor` | Şoför | Sefer başlat/bitir, arka plan GPS yayını, rota, durak işlemleri, öğrenci yönetimi, sanal araç |
+| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, öğrenci CRUD + JSON/CSV, ayarlar, konum onayı, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
+
+Her APK yalnızca kendi rolünün girişini kabul eder (yanlış rol: "Bu uygulama yalnızca … hesapları içindir"). Rol, flavor'un kendi `role.js` dosyasıyla APK'ya sabitlenir; web/demo sürümü (`www/js/role.js` = `null`) tüm rolleri kabul eder. Yönetici telefonu araç kaydında (`admin_phone`) tanımlanır; veliye gönderilmez. Sunucu, sefer/GPS işlemlerini (`startTrip`, `pushLocation`, `stopAction`…) yönetici ve veliye ayrıca reddeder.
+
 ```bash
-./scripts/setup-android.sh --apk    # android/app/build/outputs/apk/debug/app-debug.apk
+./scripts/setup-android.sh --apk      # 3 debug APK: android/app/build/outputs/apk/{veli,sofor,yonetici}/debug/
+./scripts/release-android.sh --aab    # 3 imzalı release APK (+AAB): dist/okul-servisi-{veli,sofor,yonetici}-release.*
 ```
-Betik: `npm install` → `cap add android` → `cap sync` → izinleri `AndroidManifest.xml`'e ekler → `BatteryOptimizationPlugin` + `MainActivity` + bildirim ikonunu kopyalar → (isteğe bağlı) `gradlew assembleDebug`. Gereksinim: Node 18+, JDK 17, Android SDK.
-- İzinler: `android-additions/AndroidManifest-additions.xml` (FINE/COARSE/BACKGROUND_LOCATION, FOREGROUND_SERVICE(+_LOCATION), POST_NOTIFICATIONS, CALL_PHONE, INTERNET, ACCESS_NETWORK_STATE).
-- Arka plan konumu: `@capacitor-community/background-geolocation` (ön plan servisi bildirimiyle). Pil muafiyeti: özel `BatteryOptimization` eklentisi, ilk seferde yönlendirme penceresi gösterir.
+Release betiği ilk çalıştırmada `keystore/release.jks` ve `keystore.properties` üretir (git'e girmez; **yedekleyin**, kaybederseniz güncelleme yapılamaz). Üç uygulama aynı anahtarla imzalanır. Gereksinim: Node 18+, JDK 17+, Android SDK.
+- Push (FCM) için Firebase'de **üç paket adını** da kaydedip tek `google-services.json` içinde birleştirin.
+- İzinler: `android-additions/AndroidManifest-additions.xml`. Arka plan konumu: `@capacitor-community/background-geolocation`. Pil muafiyeti: özel `BatteryOptimization` eklentisi (şoför).
 
 ## Push bildirimleri (FCM)
 1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adı `tr.okulservisi.takip`), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).

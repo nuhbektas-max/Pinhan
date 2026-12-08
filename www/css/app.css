@@ -44,7 +44,7 @@ input:focus,select:focus{outline:none;border-color:var(--pri)}
 .modal-box{background:#fff;width:100%;max-width:640px;max-height:92vh;border-radius:22px 22px 0 0;display:flex;flex-direction:column}
 .modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}.modal-head h2{margin:0;font-size:20px}.modal-head .icon-btn{box-shadow:none;background:#eef1f6}
 .modal-body{padding:8px 16px calc(18px + var(--safe-b));overflow:auto;display:flex;flex-direction:column;gap:10px}
-.modal-body label{color:var(--mut);font-size:13px}.modal-body input,.modal-body select{border-color:#d0d5dd;font-size:16px;padding:12px}
+.modal-body label{color:var(--mut);font-size:13px}.modal-body input,.modal-body select,.modal-body textarea{border-color:#d0d5dd;font-size:16px;padding:12px}
 .card{border:1px solid #e4e7ec;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .card .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.card .nm{font-weight:800;font-size:17px}.card small{color:var(--mut)}
 .tag{display:inline-block;padding:3px 9px;border-radius:10px;font-size:12px;font-weight:700;background:#eef1f6}.tag.ok{background:#d9f5e5;color:#1b6b3c}.tag.warn{background:#ffe3d1;color:#a23b05}.tag.bad{background:#fde0dc;color:#a3200f}
@@ -67,3 +67,4 @@ canvas.avatar{background:#14213d}
 .leaflet-container{font-family:inherit;background:#dfe6ee}.pn-dot,.pn-bus{background:none;border:0}.leaflet-control-attribution{font-size:10px}
 body.night .leaflet-container{background:#1d2433}
 .icon-btn.on{background:#1a73e8;color:#fff}
+body.role-admin #dMainBtn,body.role-admin #dSim,body.role-admin #dRecenter{display:none}

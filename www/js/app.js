@@ -3,6 +3,7 @@
   const U = PN.U, C = PN.Core, B = PN.Backend;
   const $ = (id) => document.getElementById(id);
   const MODE_TR = { morning: 'Sabah seferi', evening: 'Akşam seferi' };
+  const ROLE_TR = { parent: 'veli', driver: 'şoför', admin: 'yönetici' };
   const SK = 'pinhan.session';
   // Tarayıcıdaki yerel demoda her sekme ayrı oturum açabilsin (şoför + veli yan yana); gerçek kullanımda kalıcı.
   const SS = (PN.Backend.name === 'local' && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())) ? sessionStorage : localStorage;
@@ -103,6 +104,7 @@
     $('loginErr').textContent = '';
     try {
       const sess = await B.login(code, phone);
+      if (PN.ROLE && sess.role !== PN.ROLE) throw new Error('Bu uygulama yalnızca ' + ROLE_TR[PN.ROLE] + ' hesapları içindir. Bu numara ' + ROLE_TR[sess.role] + ' olarak kayıtlı; ilgili uygulamayı kullanın.');
       SS.setItem(SK, JSON.stringify(sess));
       enter(sess);
     } catch (e) { $('loginErr').textContent = e.message; }
@@ -110,13 +112,13 @@
   function logout() {
     UI.closeModal(); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
-    Driver.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Parent.map, $('pMe'));
+    Driver.teardown(); Admin.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Admin.map, $('dMe')); stopMe(Parent.map, $('pMe'));
     PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login');
   }
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
-    const M = sess.role === 'driver' ? Driver : Parent;
-    UI.show(sess.role); M.setup(); Push.register(sess);
+    const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
+    UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
     App.unsub = B.subscribe(sess, (doc, err) => {
       if (err) { if (/bulunamad|kayıtlı/i.test(err.message)) return logout(); return; }
       App.doc = doc; M.render(doc);
@@ -269,7 +271,7 @@
         return { id: s.id, lat: s.lat, lng: s.lng, label: String(i + 1), title: s.name, state: absent ? 'absent' : done ? 'done' : next && next.id === s.id ? 'next' : t ? 'waiting' : 'home' };
       }));
       if (t) { const p = t.routePolyline ? U.decodePath(t.routePolyline) : []; m.setRoute(p); } else m.setRoute(null);
-      if (doc.live && !PN.Sim.active && !PN.Broadcaster.active) m.setVehicle(doc.live);
+      if (!PN.Sim.active && !PN.Broadcaster.active) m.setVehicle(doc.live || null);
       if (!this._fitted && doc.students.length) { this._fitted = true; m.fit([doc.vehicle.school, ...doc.students.filter(C.hasLoc)]); }
     },
     nextStop(doc) {
@@ -415,7 +417,7 @@
         <div class="btnrow"><button class="btn sm" id="xJson">⬇ JSON</button><button class="btn sm" id="xCsv">⬇ CSV</button><label class="btn sm" style="display:flex;align-items:center;justify-content:center;color:var(--ink)">⬆ İçe aktar<input id="xImp" type="file" accept=".json,.csv" hidden></label></div>
         <label><input type="checkbox" id="xRep" style="width:auto"> İçe aktarırken mevcut listeyi sil (yeni dönem)</label>
         <b>Hız aşımı günlüğü</b><div id="spdLog"></div>
-        ${native() ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
+        ${native() && App.sess.role === 'driver' ? '<button class="btn" id="sBat">🔋 Pil optimizasyonu muafiyeti</button>' : ''}
         ${B.name === 'local' ? '<button class="btn" id="sReset">♻ Demo verisini sıfırla</button>' : ''}
         <button class="btn bad" id="sOut">Çıkış Yap</button>`, (b) => {
         const speed = doc.events.filter((e) => e.type === 'speed').slice(-8).reverse();
@@ -450,6 +452,42 @@
   };
 
   /* =========================================================
+     YÖNETİCİ — şoför ekranının izleme/yönetim sürümü: GPS yayını ve sefer kontrolü yok
+     ========================================================= */
+  const Admin = Object.assign(Object.create(Driver), {
+    setup() { document.body.classList.add('role-admin'); Driver.setup.call(this); },
+    teardown() { document.body.classList.remove('role-admin'); if (this.map) this.map.setVehicle(null); },
+    render(doc) {
+      const t = doc.trip, live = doc.live;
+      $('dStatus').textContent = t ? '● ' + MODE_TR[t.mode] : 'Sefer yok'; $('dStatus').classList.toggle('live', !!t);
+      $('dSpeed').textContent = live ? Math.round(live.speed) + ' km/s' : '—';
+      $('dSpeed').style.background = live && live.speed > doc.vehicle.speedLimit ? '#d92d20' : '';
+      this.handleEvents(doc); this.renderAdminCard(doc); this.renderMap(doc);
+    },
+    renderAdminCard(doc) {
+      const el = $('dNext'), act = $('dActions'), t = doc.trip, v = doc.vehicle;
+      const pend = doc.students.filter((s) => s.pendingLoc).length, ab = doc.students.filter((s) => s.absentMorning || s.absentEvening).length;
+      let html = `<b>🚌 ${U.esc(v.plate)} · ${U.esc(v.driverName)}</b>`;
+      if (!t) html += `<span>Sefer yok. ${doc.students.length} öğrenci kayıtlı${ab ? ', ' + ab + ' izinli/kısmen izinli' : ''}.</span>`;
+      else {
+        const s = this.nextStop(doc), done = doc.students.filter((x) => x.stopState === 'dropped' || (t.mode === 'morning' && x.stopState === 'picked')).length;
+        const d = s && doc.live ? U.roadDist(doc.live, s) : null;
+        html += `<span>${MODE_TR[t.mode]} · başlangıç ${U.fmtTime(t.startedAt)} · ${done}/${doc.students.length} tamamlandı</span>` +
+          (s ? `<span>Sıradaki: <b>${U.esc(s.name)}</b>${d != null ? ' · ' + U.fmtDist(d) + ' · ~' + U.fmtEta(U.etaSec(d, doc.live.speed)) : ''}</span>` : '<span>Tüm duraklar tamamlandı.</span>');
+        if (!doc.live) html += '<span class="tag warn">Konum bekleniyor</span>';
+      }
+      if (pend) html += `<span class="tag warn">📍 ${pend} konum onayı bekliyor (Öğrenciler)</span>`;
+      el.className = 'next-card' + (t ? '' : ' empty'); el.innerHTML = html;
+      act.innerHTML = ''; const b = document.createElement('button'); b.className = 'btn'; b.textContent = '📋 Olaylar ve Günlük';
+      b.onclick = () => this.logModal(doc); act.appendChild(b);
+    },
+    logModal() {
+      const ev = App.doc.events.filter((e) => e.type !== 'track').slice().reverse().slice(0, 60);
+      UI.modal('Olaylar ve Günlük', ev.length ? ev.map((e) => `<div class="evt"><time>${U.fmtTime(e.ts)}</time><span>${U.esc(e.message)}</span></div>`).join('') : '<p>Henüz olay yok.</p>');
+    },
+  });
+
+  /* =========================================================
      VELİ
      ========================================================= */
   const Parent = {
@@ -466,7 +504,7 @@
       $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div><button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { b.querySelector('#pOut').onclick = logout; });
       $('pCall').onclick = () => { window.location.href = U.telLink(App.doc.vehicle.driverPhone); };
       $('pAbsent').onclick = () => this.absentModal();
-      $('pMyLoc').onclick = () => this.sendMyLocation();
+      $('pMyLoc').onclick = () => this.homeModal();
       $('pLog').onclick = () => this.logModal();
       $('pPhoto').onclick = () => this.photoModal();
     },
@@ -544,12 +582,28 @@
         if (del) del.onclick = async () => { await B.op(App.sess, 'setPhoto', { id: k.id, photo: '' }); PN.Photo.forget(); UI.toast('Fotoğraf silindi', 'ok'); UI.closeModal(); };
       });
     },
-    async sendMyLocation() {
-      try {
-        UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
-        await B.op(App.sess, 'proposeLocation', { id: this.kid, lat: p.lat, lng: p.lng });
-        UI.toast('Yeni ev konumunuz şoför onayına gönderildi', 'ok');
-      } catch (e) { UI.toast(e.message, 'err'); }
+    homeModal() {
+      const k = App.doc.students.find((x) => x.id === this.kid) || {};
+      UI.modal('Ev Adresi / Konumu', `
+        <p class="notice show">Adresi yazıp kaydedin ya da şu anki konumunuzu kullanın. Değişiklik onay beklemeden hemen uygulanır.</p>
+        <label>Ev adresi<textarea id="hAddr" rows="3" placeholder="Mahalle, sokak, no, ilçe">${U.esc(k.address || '')}</textarea></label>
+        <button class="btn big primary" id="hSave">📍 Adresi Bul ve Kaydet</button>
+        <button class="btn big" id="hGps">🎯 Şu Anki Konumumu Ev Yap</button>`, (b) => {
+        const save = async (fn) => {
+          try { const r = await fn(); await B.op(App.sess, 'setHome', { id: k.id, lat: r.lat, lng: r.lng, address: r.address }); UI.toast('Ev konumu güncellendi', 'ok'); UI.closeModal(); }
+          catch (e) { UI.toast(e.message, 'err'); }
+        };
+        b.querySelector('#hSave').onclick = () => save(async () => {
+          const q = b.querySelector('#hAddr').value.trim(); need(q, 'Adres girin');
+          UI.toast('Adres aranıyor…'); const g = await PN.Maps.geocode(q); return { lat: g.lat, lng: g.lng, address: q };
+        });
+        b.querySelector('#hGps').onclick = () => save(async () => {
+          UI.toast('Konum alınıyor…'); const p = await PN.Broadcaster.oneShot();
+          let addr = ''; try { addr = await PN.Maps.reverseGeocode(p); } catch (er) { /* */ }
+          return { lat: p.lat, lng: p.lng, address: addr || (k.address || '') };
+        });
+      });
+      function need(c, m) { if (!c) throw new Error(m); }
     },
     logModal() {
       const ev = App.doc.events.slice().reverse();
@@ -558,10 +612,15 @@
   };
 
   /* ---------- Başlangıç ---------- */
+  if (PN.ROLE) {
+    const T = { parent: ['👪', 'Servis Takip — Veli'], driver: ['🚌', 'Servis — Şoför'], admin: ['🧑‍💼', 'Servis — Yönetici'] }[PN.ROLE];
+    document.querySelector('.logo').textContent = T[0]; $('appTitle').textContent = T[1]; document.title = T[1];
+    document.querySelectorAll('.chip[data-role]').forEach((c) => { if (c.dataset.role !== PN.ROLE) c.remove(); });
+  }
   document.addEventListener('DOMContentLoaded', () => {});
   if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App) {
     Capacitor.Plugins.App.addListener('backButton', () => { if (!$('modal').classList.contains('hidden')) UI.closeModal(); else Capacitor.Plugins.App.minimizeApp && Capacitor.Plugins.App.minimizeApp(); });
   }
-  try { const s = JSON.parse(SS.getItem(SK)); if (s && s.token) { B.state(s).then(() => enter(s)).catch(() => SS.removeItem(SK)); } } catch (e) { /* */ }
+  try { const s = JSON.parse(SS.getItem(SK)); if (s && s.token && (!PN.ROLE || s.role === PN.ROLE)) { B.state(s).then(() => enter(s)).catch(() => SS.removeItem(SK)); } } catch (e) { /* */ }
   PN.App = App; PN.Driver = Driver; PN.Parent = Parent;
 })();

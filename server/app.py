@@ -86,6 +86,16 @@ def close_db(_):
 def init_db(path=None):
     con = sqlite3.connect(path or DB_PATH)
     con.executescript((HERE / "schema.sql").read_text())
+    vcols = [r[1] for r in con.execute("PRAGMA table_info(vehicles)")]
+    for col in ("admin_name", "admin_phone"):  # eski veritabanı geçişi: yönetici alanları
+        if col not in vcols:
+            con.execute(f"ALTER TABLE vehicles ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
+    row = con.execute("SELECT sql FROM sqlite_master WHERE name='push_tokens'").fetchone()
+    if row and "'driver','parent'" in row[0]:  # CHECK kısıtı 'admin' rolüne izin vermiyordu → tabloyu yeniden kur
+        con.executescript("ALTER TABLE push_tokens RENAME TO push_tokens_old;")
+        con.executescript((HERE / "schema.sql").read_text())
+        con.execute("INSERT INTO push_tokens SELECT * FROM push_tokens_old")
+        con.execute("DROP TABLE push_tokens_old")
     if "photo_ver" not in [r[1] for r in con.execute("PRAGMA table_info(students)")]:  # eski veritabanı geçişi
         con.execute("ALTER TABLE students ADD COLUMN photo_ver INTEGER NOT NULL DEFAULT 0")
     con.commit()
@@ -179,12 +189,15 @@ def build_state(v, a):
             continue
         events.append({"id": r["id"], "ts": r["ts"], "type": r["type"], "studentId": r["student_id"], "message": r["message"]})
     events.reverse()
-    return {
+    out = {
         "vehicle": {"code": v["code"], "plate": v["plate"], "driverName": v["driver_name"], "driverPhone": v["driver_phone"],
                     "school": {"name": v["school_name"], "lat": v["school_lat"], "lng": v["school_lng"]},
                     "geofenceM": v["geofence_m"], "speedLimit": v["speed_limit"]},
         "students": students, "trip": trip, "live": live, "events": events,
     }
+    if a["role"] != "parent":  # yönetici bilgisi veliye gitmez
+        out["vehicle"]["adminName"], out["vehicle"]["adminPhone"] = v["admin_name"], v["admin_phone"]
+    return out
 
 
 # ---------------------------------------------------------------- olaylar / işlemler
@@ -198,7 +211,7 @@ def push_recipients(v, typ, student_id):
     """Olayın hedef cihaz token'ları: veli olayları ilgili velilere (sefer: tüm velilere), şoför olayları şoföre."""
     d = db()
     if typ in DRIVER_EVENTS:
-        rows = d.execute("SELECT token FROM push_tokens WHERE vehicle_id=? AND role='driver'", (v["id"],))
+        rows = d.execute("SELECT token FROM push_tokens WHERE vehicle_id=? AND role IN ('driver','admin')", (v["id"],))
     elif student_id:
         rows = d.execute("""SELECT pt.token FROM push_tokens pt JOIN parents p ON p.phone = pt.phone AND p.vehicle_id = pt.vehicle_id
                             JOIN students s ON s.parent_id = p.id WHERE pt.vehicle_id=? AND pt.role='parent' AND s.id=?""", (v["id"], student_id))
@@ -223,6 +236,11 @@ def add_event(v, typ, msg, student_id=None, **kw):
     if typ in PUSH_TITLES:
         push.dispatch(push_recipients(v, typ, student_id), PUSH_TITLES[typ], msg,
                       {"type": typ, "studentId": student_id or "", "code": v["code"]}, on_invalid=drop_token)
+
+
+def manage(a):
+    """Yönetim yetkisi: şoför ve yönetici (sefer/GPS işlemleri yalnızca şoförde)."""
+    return a["role"] in ("driver", "admin")
 
 
 def need(cond, msg="Yetki yok"):
@@ -347,7 +365,7 @@ def op_dropAllAtSchool(v, a, args):
 
 def op_setAbsence(v, a, args):
     s = get_student(v, args.get("id"))
-    need(a["role"] == "driver" or norm_phone(s["parent_phone"]) == a["phone"])
+    need(manage(a) or norm_phone(s["parent_phone"]) == a["phone"])
     m, e = bool(args.get("morning")), bool(args.get("evening"))
     db().execute("UPDATE students SET absent_morning=?, absent_evening=? WHERE id=?", (int(m), int(e), s["id"]))
     label = "bugün hiç binmeyecek" if m and e else "sabah binmeyecek" if m else "akşam binmeyecek" if e else "servisi kullanacak"
@@ -356,13 +374,27 @@ def op_setAbsence(v, a, args):
 
 def op_proposeLocation(v, a, args):
     s = get_student(v, args.get("id"))
-    need(a["role"] == "driver" or norm_phone(s["parent_phone"]) == a["phone"])
+    need(manage(a) or norm_phone(s["parent_phone"]) == a["phone"])
     db().execute("UPDATE students SET pending_lat=?, pending_lng=?, pending_ts=? WHERE id=?", (float(args["lat"]), float(args["lng"]), now_ms(), s["id"]))
     add_event(v, "locreq", f"{s['name']} için yeni ev konumu onay bekliyor.", s["id"])
 
 
+def op_setHome(v, a, args):
+    s = get_student(v, args.get("id"))
+    need(manage(a) or norm_phone(s["parent_phone"]) == a["phone"])
+    try:
+        lat, lng = float(args["lat"]), float(args["lng"])
+    except (KeyError, TypeError, ValueError):
+        raise ApiError("Geçersiz konum")
+    if not (abs(lat) <= 90 and abs(lng) <= 180):
+        raise ApiError("Geçersiz konum")
+    db().execute("UPDATE students SET lat=?, lng=?, address=?, pending_lat=NULL, pending_lng=NULL, pending_ts=NULL WHERE id=?",
+                 (lat, lng, str(args.get("address") or s["address"] or "")[:300], s["id"]))
+    add_event(v, "locreq", f"{s['name']} için ev konumu veli tarafından güncellendi.", s["id"])
+
+
 def op_resolveLocation(v, a, args):
-    need(a["role"] == "driver")
+    need(manage(a))
     s = get_student(v, args.get("id"))
     if args.get("approve") and s["pending_lat"] is not None:
         db().execute("UPDATE students SET lat=pending_lat, lng=pending_lng, address=? WHERE id=?", (args.get("address") or s["address"], s["id"]))
@@ -385,7 +417,7 @@ def _write_student(v, p, sid=None):
 
 
 def op_upsertStudent(v, a, args):
-    need(a["role"] == "driver")
+    need(manage(a))
     p = args.get("student") or {}
     _write_student(v, p, p.get("id"))
 
@@ -411,12 +443,12 @@ def op_setPhoto(v, a, args):
 
 
 def op_deleteStudent(v, a, args):
-    need(a["role"] == "driver")
+    need(manage(a))
     db().execute("DELETE FROM students WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"]))
 
 
 def op_importStudents(v, a, args):
-    need(a["role"] == "driver")
+    need(manage(a))
     if args.get("replace"):
         db().execute("DELETE FROM students WHERE vehicle_id=?", (v["id"],))
     for p in args.get("students") or []:
@@ -425,7 +457,7 @@ def op_importStudents(v, a, args):
 
 
 def op_setSettings(v, a, args):
-    need(a["role"] == "driver")
+    need(manage(a))
     d = db()
     if args.get("geofenceM"):
         d.execute("UPDATE vehicles SET geofence_m=? WHERE id=?", (int(args["geofenceM"]), v["id"]))
@@ -463,6 +495,8 @@ def login():
         raise ApiError("Servis kodu veya telefon numarası hatalı.", 401)
     if norm_phone(v["driver_phone"]) == phone:
         role = "driver"
+    elif v["admin_phone"] and norm_phone(v["admin_phone"]) == phone:
+        role = "admin"
     elif db().execute("SELECT 1 FROM parents WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
         role = "parent"
     else:
@@ -496,7 +530,7 @@ def photo(sid):
     """Fotoğraf yalnızca yetkili oturuma (aynı servisin şoförü / çocuğun velisi) ve önbelleğe alınmadan verilir."""
     v, a = auth(request.headers.get("X-Token"))
     s = get_student(v, sid)
-    if not (a["role"] == "driver" or norm_phone(s["parent_phone"]) == a["phone"]) or not s["photo"]:
+    if not (manage(a) or norm_phone(s["parent_phone"]) == a["phone"]) or not s["photo"]:
         raise ApiError("Fotoğraf yok", 404)
     raw = base64.b64decode(PHOTO_RE.match(s["photo"]).group(1))
     return app.response_class(raw, mimetype="image/jpeg", headers={
@@ -516,8 +550,8 @@ def seed(path=None):
     if con.execute("SELECT 1 FROM vehicles LIMIT 1").fetchone():
         con.close()
         return
-    con.execute("INSERT INTO vehicles (code, plate, driver_name, driver_phone, school_name, school_lat, school_lng) VALUES (?,?,?,?,?,?,?)",
-                ("ANK-001", "06 SRV 001", "Mehmet Yılmaz", "5320000001", "Çankaya Atatürk İlkokulu", 39.9068, 32.8541))
+    con.execute("INSERT INTO vehicles (code, plate, driver_name, driver_phone, admin_name, admin_phone, school_name, school_lat, school_lng) VALUES (?,?,?,?,?,?,?,?,?)",
+                ("ANK-001", "06 SRV 001", "Mehmet Yılmaz", "5320000001", "Ayşe Kara (Müdür Yrd.)", "5320000099", "Çankaya Atatürk İlkokulu", 39.9068, 32.8541))
     students = [
         ("Elif Demir", "2-A", "Ayşe Demir", "5320000011", "Bahçelievler 7. Cd., Çankaya", 39.9238, 32.8187),
         ("Ahmet Kaya", "3-B", "Hasan Kaya", "5320000012", "Emek Mah., Çankaya", 39.9302, 32.8236),

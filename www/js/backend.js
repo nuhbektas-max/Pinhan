@@ -10,6 +10,7 @@ window.PN = window.PN || {};
     const v = JSON.parse(JSON.stringify(doc));
     v.students.forEach((s) => { s.hasPhoto = !!s.photo; });
     if (role === 'parent') {
+      delete v.vehicle.adminPhone; delete v.vehicle.adminName;
       const mine = v.students.filter((s) => U.normPhone(s.parentPhone) === U.normPhone(phone));
       const ids = new Set(mine.map((s) => s.id));
       v.students = mine;
@@ -38,6 +39,7 @@ window.PN = window.PN || {};
       if (!doc || p.length < 10) throw new Error('Servis kodu veya telefon numarası hatalı.');
       let role = null;
       if (U.normPhone(doc.vehicle.driverPhone) === p) role = 'driver';
+      else if (doc.vehicle.adminPhone && U.normPhone(doc.vehicle.adminPhone) === p) role = 'admin';
       else if (doc.students.some((s) => U.normPhone(s.parentPhone) === p)) role = 'parent';
       if (!role) throw new Error('Bu telefon numarası bu serviste kayıtlı değil.');
       return { code, phone: p, role, token: btoa(JSON.stringify({ code, phone: p, role })) };
@@ -57,7 +59,7 @@ window.PN = window.PN || {};
     /** Fotoğraf baytları (Blob). Yerel modda belgeden, uzak modda yetkili uçtan gelir; DOM'a URL olarak verilmez. */
     async photoBlob(sess, id) {
       const s = this._load().vehicles[sess.code].students.find((x) => x.id === id);
-      const ok = s && s.photo && (sess.role === 'driver' || U.normPhone(s.parentPhone) === U.normPhone(sess.phone));
+      const ok = s && s.photo && (sess.role !== 'parent' || U.normPhone(s.parentPhone) === U.normPhone(sess.phone));
       if (!ok) throw new Error('Fotoğraf yok');
       return (await fetch(s.photo)).blob();
     },
