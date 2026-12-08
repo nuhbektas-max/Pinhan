@@ -1,1 +1,70 @@
-# Pinhan
+# Okul Servisi Canlı Takip ve Akıllı Güzergâh Sistemi
+
+Şoförün GPS konumunu velilerle gerçek zamanlı paylaşan, öğrenci evlerini haritada işaretleyip rota öneren, Capacitor ile **Android APK** olarak paketlenen uygulama. Roller: **Şoför/Yönetici** ve **Veli** (Servis Kodu + Telefon ile şifresiz giriş).
+
+## Hızlı deneme (sunucu ve Android gerekmez)
+```bash
+npm run web            # http://localhost:8080
+```
+Giriş ekranındaki demo düğmeleriyle **bir sekmede Şoför, diğerinde Veli** olarak girin; şoförde **🧪 Sanal Araç**'a basın — araç Ankara güzergâhında yürür, veli sekmesinde canlı hareket, hız/mesafe/ETA ve yaklaşma bildirimleri görünür. Veriler `localStorage`'da tutulur (`BACKEND: 'local'`).
+
+Demo hesapları (servis kodu `ANK-001`): Şoför `0532 000 00 01`, Veliler `0532 000 00 11…16`.
+
+## Harita sağlayıcısı (çift sağlayıcı)
+`www/js/config.js` → `MAP_PROVIDER: 'auto'` (varsayılan):
+- **Anahtar yok → ücretsiz OpenStreetMap:** Leaflet (yerel, `www/vendor/leaflet`, v1.9.4) + OSM karoları + **OSRM** rota (`/trip`, durak sırasını optimize eder) + **Nominatim** adres arama. Hesap/kart gerekmez.
+- **`GOOGLE_MAPS_API_KEY` dolu → Google Maps** (Maps JavaScript, Directions `optimizeWaypoints` + trafik, Geocoding). Google yüklenemezse otomatik OSM'e düşer. `'osm'` / `'google'` ile zorlanabilir.
+- Rota hizmeti hiç yanıt vermezse en yakın komşu sıralaması kullanılır; simülasyon ve işlemler çalışmaya devam eder.
+
+**OSM sınırları:** herkese açık OSM karo, OSRM ve Nominatim sunucuları yalnızca hafif kullanım içindir (Nominatim ≤1 istek/sn; yoğun/ticari uygulama trafiğine izin vermez). Trafik bilgisi yoktur, Türkiye adres kalitesi Google'dan düşüktür (haritadan seçme her zaman çalışır). Yoğun kullanımda `OSM_TILE_URL`, `OSRM_URL`, `NOMINATIM_URL` değerlerini kendi/ücretli sunucunuza (MapTiler, Stadia, kendi OSRM'iniz…) çevirin. Gece teması CARTO karolarını kullanır (atıf şartı vardır).
+
+## Gerçek (çok cihazlı) çalışma — Flask + SQLite
+```bash
+pip install -r server/requirements.txt
+python3 server/app.py          # :5000, ilk açılışta şema + Ankara örnek verisi
+```
+`config.js`'te `BACKEND: 'remote'` ve `API_BASE` (https sunucu adresiniz) ayarlayın. Şema: `server/schema.sql` (vehicles, parents, students, trips, live_positions, trip_logs). Şoför konumu 3 sn'de bir `pushLocation` ile yazılır; istemciler 2,5 sn'de bir sorgular.
+
+## Android APK
+```bash
+./scripts/setup-android.sh --apk    # android/app/build/outputs/apk/debug/app-debug.apk
+```
+Betik: `npm install` → `cap add android` → `cap sync` → izinleri `AndroidManifest.xml`'e ekler → `BatteryOptimizationPlugin` + `MainActivity` + bildirim ikonunu kopyalar → (isteğe bağlı) `gradlew assembleDebug`. Gereksinim: Node 18+, JDK 17, Android SDK.
+- İzinler: `android-additions/AndroidManifest-additions.xml` (FINE/COARSE/BACKGROUND_LOCATION, FOREGROUND_SERVICE(+_LOCATION), POST_NOTIFICATIONS, CALL_PHONE, INTERNET, ACCESS_NETWORK_STATE).
+- Arka plan konumu: `@capacitor-community/background-geolocation` (ön plan servisi bildirimiyle). Pil muafiyeti: özel `BatteryOptimization` eklentisi, ilk seferde yönlendirme penceresi gösterir.
+
+## Push bildirimleri (FCM)
+1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adı `tr.okulservisi.takip`), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
+2. Firebase → Proje ayarları → Hizmet hesapları → özel anahtar JSON'u indirin; sunucuda:
+```bash
+pip install -r server/requirements.txt
+export FCM_SERVICE_ACCOUNT=/yol/service-account.json
+python3 server/app.py
+```
+3. Uygulama girişte bildirim iznini ister, FCM token'ını `registerPush` ile sunucuya yazar (`push_tokens` tablosu), çıkışta siler.
+- Veliye: yaklaşma, kapıda, biniş, teslim, sefer başladı/bitti (yalnız kendi çocuğu). Şoföre: izin bildirimi, konum isteği, hız aşımı.
+- Ölü token'lar (UNREGISTERED) otomatik silinir. Yalnız `BACKEND: 'remote'` + gerçek cihazda çalışır; gerçek FCM gönderimi bu ortamda denenmedi (testler sahte gönderici kullanır).
+
+## Çocuk fotoğrafı (isteğe bağlı, korumalı)
+Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/siler; şoför yalnızca görüntüler.
+- **Sunucu:** fotoğraf durum (`/api/state`) içinde taşınmaz; yalnızca `GET /api/photo/<id>` ile, `X-Token` başlığıyla, çocuğun velisine veya o servisin şoförüne, `Cache-Control: no-store` ile verilir. Yükleme: yalnızca JPEG, ≤250 KB, imza doğrulanır.
+- **Arayüz:** `<img>`/URL yok; `<canvas>`'a çizilir (kaydet/sürükle/uzun basma kapalı), izleyenin numarasıyla filigran taşır. JSON/CSV dışa aktarma ve içe aktarma fotoğrafı içermez. Yüklenirken EXIF/konum bilgisi silinir.
+- **Android:** `MainActivity` `FLAG_SECURE` ile ekran görüntüsü/ekran kaydını engeller (uygulamanın tamamında; son uygulamalar önizlemesi de boş görünür).
+- **Sınır:** başka bir kamerayla ekranın fotoğrafını çekmek veya kök (root) erişimli cihazları teknik olarak engellemek mümkün değildir; filigran bunu caydırmak içindir. Tarayıcı (web) sürümünde ekran görüntüsü engellenemez.
+
+## Özellikler → dosyalar
+| Alan | Dosya |
+|---|---|
+| İş kuralları (geofence, hız logu, izin, biniş/iniş) | `www/js/core.js` ↔ `server/app.py` |
+| Yerel/uzak arka uç | `www/js/backend.js` |
+| Harita (Google/OSM), rota, adres arama, interpolasyonlu servis ikonu | `www/js/maps.js` |
+| Arka plan GPS yayını + sanal araç | `www/js/location.js` |
+| Şoför/veli arayüzü, JSON/CSV yedek | `www/js/app.js` |
+| Testler | `npm test` (`tests/`) |
+
+## Bilinen sınırlar (dürüst notlar)
+- **Push (FCM) kurulum gerektirir:** Kodu hazır, ama Firebase projesi sizin olmalı (aşağıdaki "Push bildirimleri" bölümü). Kurulmazsa uygulama açıkken yerel bildirim + ses çalışır, kapalıyken bildirim gelmez.
+- Veli ETA'sı kuş uçuşu×1,3 ve güncel hızdan (20–60 km/s) hesaplanır; Directions tabanlı canlı ETA değildir. Şoför ekranındaki rota Directions ile hesaplanır.
+- Google Directions en fazla 23 ara durak destekler.
+- Şifresiz giriş (kod + telefon) tahmin edilebilir; üretimde SMS OTP eklenmesi önerilir. Sunucuyu HTTPS arkasında çalıştırın.
+- Bu ortamda Android SDK olmadığından APK derlenmedi; web arayüzü ve sunucu test edildi (`npm test`, tarayıcı duman testi).

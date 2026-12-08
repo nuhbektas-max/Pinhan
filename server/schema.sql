@@ -1,0 +1,81 @@
+-- Okul Servisi Takip — veritabanı şeması (SQLite)
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS vehicles (            -- Araçlar
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  code          TEXT NOT NULL UNIQUE,            -- Servis kodu (giriş için)
+  plate         TEXT NOT NULL,
+  driver_name   TEXT NOT NULL,
+  driver_phone  TEXT NOT NULL,                   -- normalize: son 10 hane
+  school_name   TEXT NOT NULL,
+  school_lat    REAL NOT NULL,
+  school_lng    REAL NOT NULL,
+  geofence_m    INTEGER NOT NULL DEFAULT 500,    -- 250 / 500 / 1000
+  speed_limit   INTEGER NOT NULL DEFAULT 50      -- km/s
+);
+
+CREATE TABLE IF NOT EXISTS parents (             -- Veliler
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  phone       TEXT NOT NULL,                     -- normalize: son 10 hane
+  UNIQUE (vehicle_id, phone)
+);
+
+CREATE TABLE IF NOT EXISTS students (            -- Öğrenciler
+  id              TEXT PRIMARY KEY,
+  vehicle_id      INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  parent_id       INTEGER REFERENCES parents(id) ON DELETE SET NULL,
+  name            TEXT NOT NULL,
+  cls             TEXT DEFAULT '',
+  school          TEXT DEFAULT '',
+  address         TEXT DEFAULT '',
+  photo           TEXT DEFAULT '',               -- veli yüklemesi, JPEG data-URL; yalnızca /api/photo ile yetkili kullanıcıya servis edilir
+  photo_ver       INTEGER NOT NULL DEFAULT 0,
+  lat             REAL, lng REAL,
+  absent_morning  INTEGER NOT NULL DEFAULT 0,
+  absent_evening  INTEGER NOT NULL DEFAULT 0,
+  stop_state      TEXT NOT NULL DEFAULT 'waiting', -- waiting | arrived | picked | dropped
+  notified        INTEGER NOT NULL DEFAULT 0,    -- yaklaşma alarmı gönderildi mi
+  pending_lat     REAL, pending_lng REAL, pending_ts INTEGER  -- veli konum önerisi (onay bekler)
+);
+
+CREATE TABLE IF NOT EXISTS trips (               -- Günlük seferler
+  id          TEXT PRIMARY KEY,
+  vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  mode        TEXT NOT NULL CHECK (mode IN ('morning','evening')),
+  started_at  INTEGER NOT NULL,
+  ended_at    INTEGER,
+  route_polyline TEXT DEFAULT '',
+  route_order    TEXT DEFAULT '[]',              -- JSON: öğrenci id sırası
+  max_speed   REAL DEFAULT 0,
+  last_speed_log INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS live_positions (      -- Aracın son canlı konumu (araç başına tek satır)
+  vehicle_id INTEGER PRIMARY KEY REFERENCES vehicles(id) ON DELETE CASCADE,
+  lat REAL, lng REAL, speed REAL, bearing REAL, ts INTEGER,
+  last_track INTEGER NOT NULL DEFAULT 0          -- son konum izi kaydının zamanı
+);
+
+CREATE TABLE IF NOT EXISTS trip_logs (           -- Sefer logları: konum izi + olaylar (biniş/iniş/yaklaşma/hız aşımı…)
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  trip_id     TEXT REFERENCES trips(id) ON DELETE SET NULL,
+  ts          INTEGER NOT NULL,
+  type        TEXT NOT NULL,                     -- track | approach | arrived | picked | dropped | trip | speed | absence | locreq
+  student_id  TEXT,
+  message     TEXT DEFAULT '',
+  lat REAL, lng REAL, speed REAL
+);
+CREATE INDEX IF NOT EXISTS ix_logs_vehicle ON trip_logs(vehicle_id, id);
+CREATE INDEX IF NOT EXISTS ix_students_vehicle ON students(vehicle_id);
+
+CREATE TABLE IF NOT EXISTS push_tokens (         -- FCM cihaz kayıtları (şoför/veli)
+  token       TEXT PRIMARY KEY,
+  vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  phone       TEXT NOT NULL,
+  role        TEXT NOT NULL CHECK (role IN ('driver','parent')),
+  updated     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_push_vehicle ON push_tokens(vehicle_id, role);
