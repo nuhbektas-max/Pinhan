@@ -34,6 +34,7 @@ window.PN = window.PN || {};
 
   /** auth: {role:'driver'|'parent', phone}. */
   const ops = {
+    registerPush() {}, unregisterPush() {}, // yerel modda push yok
     pushLocation(doc, a, auth) {
       need(auth.role === 'driver', 'Yetki yok');
       const loc = { lat: +a.lat, lng: +a.lng, speed: +a.speed || 0, bearing: +a.bearing || 0, ts: Date.now() };

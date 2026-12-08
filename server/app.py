@@ -17,6 +17,8 @@ from pathlib import Path
 
 from flask import Flask, g, jsonify, request
 
+import push
+
 HERE = Path(__file__).parent
 DB_PATH = os.environ.get("PINHAN_DB", str(HERE / "pinhan.db"))
 ROAD_FACTOR = 1.3
@@ -182,10 +184,41 @@ def build_state(v, a):
 
 
 # ---------------------------------------------------------------- olaylar / işlemler
+PUSH_TITLES = {"approach": "🚌 Servis yaklaşıyor", "arrived": "🔔 Servis kapıda", "picked": "✅ Servise bindi",
+               "dropped": "🏠 Teslim edildi", "trip": "🚌 Sefer", "absence": "🚫 Servis değişikliği",
+               "speed": "⚠️ Hız uyarısı", "locreq": "📍 Konum isteği"}
+DRIVER_EVENTS = {"absence", "speed", "locreq"}
+
+
+def push_recipients(v, typ, student_id):
+    """Olayın hedef cihaz token'ları: veli olayları ilgili velilere (sefer: tüm velilere), şoför olayları şoföre."""
+    d = db()
+    if typ in DRIVER_EVENTS:
+        rows = d.execute("SELECT token FROM push_tokens WHERE vehicle_id=? AND role='driver'", (v["id"],))
+    elif student_id:
+        rows = d.execute("""SELECT pt.token FROM push_tokens pt JOIN parents p ON p.phone = pt.phone AND p.vehicle_id = pt.vehicle_id
+                            JOIN students s ON s.parent_id = p.id WHERE pt.vehicle_id=? AND pt.role='parent' AND s.id=?""", (v["id"], student_id))
+    elif typ == "trip":
+        rows = d.execute("SELECT token FROM push_tokens WHERE vehicle_id=? AND role='parent'", (v["id"],))
+    else:
+        return []
+    return [r["token"] for r in rows]
+
+
+def drop_token(token):
+    con = sqlite3.connect(DB_PATH)
+    con.execute("DELETE FROM push_tokens WHERE token=?", (token,))
+    con.commit()
+    con.close()
+
+
 def add_event(v, typ, msg, student_id=None, **kw):
     t = active_trip(v["id"])
     db().execute("INSERT INTO trip_logs (vehicle_id, trip_id, ts, type, student_id, message, lat, lng, speed) VALUES (?,?,?,?,?,?,?,?,?)",
                  (v["id"], t["id"] if t else None, now_ms(), typ, student_id, msg, kw.get("lat"), kw.get("lng"), kw.get("speed")))
+    if typ in PUSH_TITLES:
+        push.dispatch(push_recipients(v, typ, student_id), PUSH_TITLES[typ], msg,
+                      {"type": typ, "studentId": student_id or "", "code": v["code"]}, on_invalid=drop_token)
 
 
 def need(cond, msg="Yetki yok"):
@@ -378,6 +411,19 @@ def op_setSettings(v, a, args):
     if sc:
         d.execute("UPDATE vehicles SET school_name=?, school_lat=?, school_lng=? WHERE id=?",
                   (sc.get("name") or v["school_name"], float(sc["lat"]), float(sc["lng"]), v["id"]))
+
+
+def op_registerPush(v, a, args):
+    token = str(args.get("token") or "")
+    if len(token) < 20:
+        raise ApiError("Geçersiz push token")
+    db().execute("""INSERT INTO push_tokens (token, vehicle_id, phone, role, updated) VALUES (?,?,?,?,?)
+                    ON CONFLICT(token) DO UPDATE SET vehicle_id=excluded.vehicle_id, phone=excluded.phone, role=excluded.role, updated=excluded.updated""",
+                 (token, v["id"], a["phone"], a["role"], now_ms()))
+
+
+def op_unregisterPush(v, a, args):
+    db().execute("DELETE FROM push_tokens WHERE token=? AND vehicle_id=? AND phone=?", (str(args.get("token") or ""), v["id"], a["phone"]))
 
 
 OPS = {k[3:]: f for k, f in list(globals().items()) if k.startswith("op_")}

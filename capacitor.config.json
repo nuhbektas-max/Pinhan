@@ -10,6 +10,7 @@
     "allowMixedContent": true
   },
   "plugins": {
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "alert"] },
     "LocalNotifications": {
       "smallIcon": "ic_stat_bus",
       "iconColor": "#F5B301"

@@ -3,3 +3,4 @@ android/
 server/*.db
 server/.secret
 __pycache__/
+android-additions/google-services.json

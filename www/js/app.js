@@ -59,6 +59,31 @@
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') UI.closeModal(); });
   const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
 
+  /* ---------- FCM push (yalnızca Android/iOS uygulaması) ---------- */
+  const Push = {
+    token: null, listening: false,
+    async register(sess) {
+      if (!native() || B.name !== 'remote') return; // yerel demoda sunucu yok
+      try {
+        const P = Capacitor.registerPlugin('PushNotifications');
+        if (!this.listening) {
+          this.listening = true;
+          P.addListener('registration', (t) => { this.token = t.value; B.op(App.sess || sess, 'registerPush', { token: t.value }).catch(() => {}); });
+          P.addListener('registrationError', (e) => UI.toast('Push kaydı başarısız: ' + (e.error || ''), 'err', 5000));
+        }
+        await P.createChannel({ id: 'servis', name: 'Servis bildirimleri', importance: 5, sound: 'default', vibration: true }).catch(() => {});
+        let perm = await P.checkPermissions();
+        if (perm.receive !== 'granted') perm = await P.requestPermissions();
+        if (perm.receive === 'granted') await P.register();
+        else UI.toast('Bildirim izni verilmedi; uygulama kapalıyken bildirim alamazsınız.', 'err', 6000);
+      } catch (e) { /* eklenti yok */ }
+    },
+    async unregister(sess) {
+      if (this.token && sess) { await B.op(sess, 'unregisterPush', { token: this.token }).catch(() => {}); }
+      this.token = null;
+    },
+  };
+
   /* ---------- Oturum ---------- */
   const App = { sess: null, unsub: null, doc: null };
 
@@ -71,7 +96,7 @@
     } catch (e) { $('loginErr').textContent = e.message; }
   }
   function logout() {
-    UI.closeModal();
+    UI.closeModal(); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
     Driver.teardown(); Parent.teardown();
     SS.removeItem(SK); App.sess = null; UI.show('login');
@@ -79,7 +104,7 @@
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
     const M = sess.role === 'driver' ? Driver : Parent;
-    UI.show(sess.role); M.setup();
+    UI.show(sess.role); M.setup(); Push.register(sess);
     App.unsub = B.subscribe(sess, (doc, err) => {
       if (err) { if (/bulunamad|kayıtlı/i.test(err.message)) return logout(); return; }
       App.doc = doc; M.render(doc);

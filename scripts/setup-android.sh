@@ -14,6 +14,12 @@ mkdir -p "$PKG_DIR" "$APP/res/drawable"
 cp android-additions/java/*.java "$PKG_DIR/"
 cp android-additions/res/drawable/*.xml "$APP/res/drawable/"
 
+if [ -f android-additions/google-services.json ]; then
+  cp android-additions/google-services.json android/app/google-services.json
+else
+  echo "UYARI: android-additions/google-services.json yok; push (FCM) çalışmaz (README: Push bildirimleri)."
+fi
+
 python3 - "$APP/AndroidManifest.xml" <<'PY'
 import re, sys
 p = sys.argv[1]; s = open(p, encoding='utf-8').read()

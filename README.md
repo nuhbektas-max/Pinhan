@@ -28,6 +28,18 @@ Betik: `npm install` → `cap add android` → `cap sync` → izinleri `AndroidM
 - İzinler: `android-additions/AndroidManifest-additions.xml` (FINE/COARSE/BACKGROUND_LOCATION, FOREGROUND_SERVICE(+_LOCATION), POST_NOTIFICATIONS, CALL_PHONE, INTERNET, ACCESS_NETWORK_STATE).
 - Arka plan konumu: `@capacitor-community/background-geolocation` (ön plan servisi bildirimiyle). Pil muafiyeti: özel `BatteryOptimization` eklentisi, ilk seferde yönlendirme penceresi gösterir.
 
+## Push bildirimleri (FCM)
+1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adı `tr.okulservisi.takip`), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
+2. Firebase → Proje ayarları → Hizmet hesapları → özel anahtar JSON'u indirin; sunucuda:
+```bash
+pip install -r server/requirements.txt
+export FCM_SERVICE_ACCOUNT=/yol/service-account.json
+python3 server/app.py
+```
+3. Uygulama girişte bildirim iznini ister, FCM token'ını `registerPush` ile sunucuya yazar (`push_tokens` tablosu), çıkışta siler.
+- Veliye: yaklaşma, kapıda, biniş, teslim, sefer başladı/bitti (yalnız kendi çocuğu). Şoföre: izin bildirimi, konum isteği, hız aşımı.
+- Ölü token'lar (UNREGISTERED) otomatik silinir. Yalnız `BACKEND: 'remote'` + gerçek cihazda çalışır; gerçek FCM gönderimi bu ortamda denenmedi (testler sahte gönderici kullanır).
+
 ## Özellikler → dosyalar
 | Alan | Dosya |
 |---|---|
@@ -39,7 +51,7 @@ Betik: `npm install` → `cap add android` → `cap sync` → izinleri `AndroidM
 | Testler | `npm test` (`tests/`) |
 
 ## Bilinen sınırlar (dürüst notlar)
-- **Uygulama kapalıyken push yok:** Yaklaşma/biniş bildirimleri uygulama açık/arka plandayken yerel bildirim + sesle verilir. Uygulama tamamen kapalıyken bildirim için FCM (`@capacitor/push-notifications` + sunucuda gönderim) eklenmelidir.
+- **Push (FCM) kurulum gerektirir:** Kodu hazır, ama Firebase projesi sizin olmalı (aşağıdaki "Push bildirimleri" bölümü). Kurulmazsa uygulama açıkken yerel bildirim + ses çalışır, kapalıyken bildirim gelmez.
 - Veli ETA'sı kuş uçuşu×1,3 ve güncel hızdan (20–60 km/s) hesaplanır; Directions tabanlı canlı ETA değildir. Şoför ekranındaki rota Directions ile hesaplanır.
 - Directions en fazla 23 ara durak destekler.
 - Şifresiz giriş (kod + telefon) tahmin edilebilir; üretimde SMS OTP eklenmesi önerilir. Sunucuyu HTTPS arkasında çalıştırın.

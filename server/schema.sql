@@ -69,3 +69,12 @@ CREATE TABLE IF NOT EXISTS trip_logs (           -- Sefer logları: konum izi + 
 );
 CREATE INDEX IF NOT EXISTS ix_logs_vehicle ON trip_logs(vehicle_id, id);
 CREATE INDEX IF NOT EXISTS ix_students_vehicle ON students(vehicle_id);
+
+CREATE TABLE IF NOT EXISTS push_tokens (         -- FCM cihaz kayıtları (şoför/veli)
+  token       TEXT PRIMARY KEY,
+  vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  phone       TEXT NOT NULL,
+  role        TEXT NOT NULL CHECK (role IN ('driver','parent')),
+  updated     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_push_vehicle ON push_tokens(vehicle_id, role);

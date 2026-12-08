@@ -5,6 +5,7 @@ os.environ["PINHAN_DB"] = os.path.join(tmp, "t.db")
 os.environ["PINHAN_SECRET"] = "test"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
 import app as srv  # noqa: E402
+import push  # noqa: E402
 
 
 class Api(unittest.TestCase):
@@ -58,6 +59,38 @@ class Api(unittest.TestCase):
         self.assertEqual(len(self.state(dt)["students"]), 1)
         self.op(dt, "endTrip"); self.assertIsNone(self.state(dt)["trip"]); self.assertIsNone(self.state(dt)["live"])
         self.assertEqual(self.login("05321112233")[1]["role"], "parent")
+
+
+class Push(unittest.TestCase):
+    def test_push(self):
+        c = srv.app.test_client(); sent = []
+        push.sender = lambda tok, ti, bo, da: (sent.append((tok, ti, da["type"])), "invalid" if tok == "DEAD" + "x" * 20 else "ok")[1]
+        lg = lambda ph: c.post("/api/login", json={"code": "ANK-001", "phone": ph}).get_json()["token"]
+        dt, pt, pt2 = lg("05320000001"), lg("05320000011"), lg("05320000012")
+        reg = lambda tok, t: c.post("/api/op", json={"token": t, "op": "registerPush", "args": {"token": tok}}).status_code
+        self.assertEqual(reg("short", pt), 400)
+        self.assertEqual(reg("P1" + "x" * 30, pt), 200); self.assertEqual(reg("P2" + "x" * 30, pt2), 200)
+        self.assertEqual(reg("D1" + "x" * 30, dt), 200); self.assertEqual(reg("DEAD" + "x" * 20, pt), 200)
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        op(dt, "importStudents", replace=True, students=[
+            {"name": "Elif", "parentName": "A", "parentPhone": "05320000011", "lat": 39.9, "lng": 32.8},
+            {"name": "Ahmet", "parentName": "B", "parentPhone": "05320000012", "lat": 39.95, "lng": 32.9}])
+        kid = c.get("/api/state", query_string={"token": dt}).get_json()["students"][0]
+        op(dt, "startTrip", mode="morning").status_code
+        op(dt, "stopAction", id=kid["id"], action="picked")
+        for th in __import__("threading").enumerate():
+            if th is not __import__("threading").current_thread() and th.daemon: th.join(2)
+        picked = [s for s in sent if s[2] == "picked"]
+        self.assertTrue(picked and all(s[0][:2] in ("P1", "DE") for s in picked))  # yalnız Elif'in velisi (P2 yok)
+        self.assertTrue(any(s[0].startswith("P1") for s in picked))
+        self.assertTrue(any(s[0].startswith("P2") for s in sent if s[2] == "trip"))  # sefer: tüm veliler
+        op(pt, "setAbsence", id=kid["id"], morning=True, evening=False)
+        for th in __import__("threading").enumerate():
+            if th.daemon and th is not __import__("threading").current_thread(): th.join(2)
+        self.assertTrue(any(s[0].startswith("D1") and s[2] == "absence" for s in sent))  # şoföre
+        con = __import__("sqlite3").connect(os.environ["PINHAN_DB"])
+        self.assertEqual(con.execute("SELECT count(*) FROM push_tokens WHERE token LIKE 'DEAD%'").fetchone()[0], 0)  # ölü token silindi
+        push.sender = push.send_fcm
 
 
 if __name__ == "__main__":
