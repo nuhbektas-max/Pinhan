@@ -26,10 +26,11 @@ window.PN = window.PN || {};
   }
 
   function makeDoc(vehicle, students) {
-    return { vehicle: JSON.parse(JSON.stringify(vehicle)), students: students.map(newStudent), trip: null, live: null, events: [], seq: 0 };
+    return { vehicle: JSON.parse(JSON.stringify(vehicle)), students: students.map(newStudent), trip: null, live: null, events: [], seq: 0, requests: [] };
   }
 
   /** Yönetim yetkisi: şoför ve yönetici (sefer/GPS işlemleri yalnızca şoförde kalır). */
+  const ROLE_TR_C = { driver: 'şoför', admin: 'yönetici' };
   const canManage = (auth) => auth.role === 'driver' || auth.role === 'admin';
   const need = (cond, msg) => { if (!cond) throw new Error(msg); };
   const findStudent = (doc, id) => { const s = doc.students.find((x) => x.id === id); need(s, 'Öğrenci bulunamadı'); return s; };
@@ -153,6 +154,45 @@ window.PN = window.PN || {};
     deleteStudent(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');
       doc.students = doc.students.filter((s) => s.id !== a.id);
+    },
+    /** Veli çocuğunu (adres/konumla) ekler; şoför/yönetici onaylayana kadar rotaya girmez. a.id verilirse reddedilen kaydı düzeltip yeniden gönderir. */
+    addChildRequest(doc, a, auth) {
+      need(auth.role === 'parent', 'Yalnızca veli çocuk ekleyebilir');
+      const phone = U().normPhone(auth.phone), list = (doc.requests = doc.requests || []);
+      const name = String(a.name || '').trim().slice(0, 80); need(name, 'Öğrenci adı gerekli');
+      const address = String(a.address || '').trim().slice(0, 300);
+      const lat = a.lat == null || a.lat === '' ? null : +a.lat, lng = a.lng == null || a.lng === '' ? null : +a.lng;
+      need(address || (lat != null && lng != null), 'Ev adresi veya konum gerekli');
+      need(lat == null || (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180), 'Geçersiz konum');
+      const f = { name, cls: String(a.cls || '').trim().slice(0, 20), school: String(a.school || doc.vehicle.school.name || '').slice(0, 120),
+        address, lat, lng, parentName: String(a.parentName || '').trim().slice(0, 80), parentPhone: phone, status: 'pending', reason: '', ts: Date.now() };
+      let r = a.id ? list.find((x) => x.id === a.id && U().normPhone(x.parentPhone) === phone) : null;
+      if (a.id) need(r, 'Kayıt bulunamadı');
+      if (r) Object.assign(r, f);
+      else { need(list.filter((x) => U().normPhone(x.parentPhone) === phone).length < 5, 'En fazla 5 bekleyen kayıt olabilir'); list.push(Object.assign({ id: U().uid('r') }, f)); }
+      addEvent(doc, { type: 'childreq', message: `${name} için yeni öğrenci kaydı onay bekliyor (veli: ${f.parentName || phone}).` });
+    },
+    cancelRequest(doc, a, auth) {
+      const list = (doc.requests = doc.requests || []);
+      const r = list.find((x) => x.id === a.id); need(r, 'Kayıt bulunamadı');
+      need(canManage(auth) || U().normPhone(r.parentPhone) === U().normPhone(auth.phone), 'Yetki yok');
+      doc.requests = list.filter((x) => x.id !== a.id);
+    },
+    /** Şoför/yönetici: kaydı onaylar (öğrenci olur; konum/ad/sınıf düzeltilebilir) ya da reddeder. */
+    resolveRequest(doc, a, auth) {
+      need(canManage(auth), 'Yetki yok');
+      const list = (doc.requests = doc.requests || []), r = list.find((x) => x.id === a.id); need(r, 'Kayıt bulunamadı');
+      if (a.approve) {
+        const o = a.edit || {};
+        const st = newStudent({ name: o.name || r.name, cls: o.cls != null ? o.cls : r.cls, school: r.school, address: o.address != null ? o.address : r.address,
+          lat: o.lat != null ? +o.lat : r.lat, lng: o.lng != null ? +o.lng : r.lng, parentName: r.parentName, parentPhone: r.parentPhone });
+        doc.students.push(st); doc.requests = list.filter((x) => x.id !== r.id);
+        addEvent(doc, { type: 'childok', studentId: st.id, message: `${st.name} kaydı onaylandı; artık servis takibinde.` });
+        addEvent(doc, { type: 'childlog', message: `✅ ${st.name} kaydını ${ROLE_TR_C[auth.role]} onayladı.` });
+      } else {
+        r.status = 'rejected'; r.reason = String(a.reason || '').slice(0, 200);
+        addEvent(doc, { type: 'childlog', message: `✖ ${r.name} kaydını ${ROLE_TR_C[auth.role]} reddetti${r.reason ? ' (' + r.reason + ')' : ''}.` });
+      }
     },
     deleteAllStudents(doc, a, auth) {
       need(canManage(auth), 'Yetki yok');

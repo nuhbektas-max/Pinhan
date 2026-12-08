@@ -25,7 +25,8 @@ class Api(unittest.TestCase):
     def test_flow(self):
         r, d = self.login("0532 000 00 01"); self.assertEqual(d["role"], "driver"); dt = d["token"]
         _, p = self.login("05320000013"); self.assertEqual(p["role"], "parent"); pt = p["token"]
-        self.assertEqual(self.login("05329999999")[0].status_code, 401)
+        self.assertEqual(self.login("05329999999")[1]["role"], "parent")  # kayıtsız numara: öğrencisiz veli (çocuk ekleyip onaya gönderir)
+        self.assertEqual(self.login("123")[0].status_code, 401)
         self.assertEqual(self.login("05320000001", "XXX")[0].status_code, 401)
         st = self.state(dt); self.assertEqual(len(st["students"]), 6)
         pst = self.state(pt); self.assertEqual(len(pst["students"]), 1); kid = pst["students"][0]
@@ -154,6 +155,41 @@ class Admin(unittest.TestCase):
         self.assertTrue(any(s[0].startswith("ADMIN") and s[1] == "absence" for s in sent)); push.sender = push.send_fcm
         # diğer testler için temizlik
         op(at, "deleteStudent", id=sid); op(at, "setSettings", geofenceM=500); op(at, "unregisterPush", token="ADMIN" + "x" * 20)
+
+
+class Requests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        srv.init_db(); srv.seed(demo=True)
+
+    def test_parent_adds_staff_approves(self):
+        c = srv.app.test_client()
+        L = lambda ph: c.post("/api/login", json={"code": "ANK-001", "phone": ph}).get_json()
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        S = lambda t: c.get("/api/state", query_string={"token": t}).get_json()
+        new = L("0532 999 88 77"); self.assertEqual(new["role"], "parent")
+        pt, at, dt, other = new["token"], L("05320000099")["token"], L("05320000001")["token"], L("05320000011")["token"]
+        st = S(pt); self.assertEqual(st["students"], []); self.assertIsNone(st["live"]); self.assertEqual(st["vehicle"]["driverPhone"], "")
+        self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A").status_code, 400)  # adres/konum yok
+        self.assertEqual(op(at, "addChildRequest", name="X", address="a").status_code, 403)  # yalnızca veli
+        self.assertEqual(op(pt, "addChildRequest", name="Deniz", cls="1-A", address="Çankaya", lat=39.9, lng=32.8, parentName="Veli").status_code, 200)
+        rid = S(pt)["requests"][0]["id"]
+        self.assertEqual(len(S(at)["requests"]), 1); self.assertEqual(S(other)["requests"], [])
+        self.assertFalse(any(s["name"] == "Deniz" for s in S(dt)["students"]))  # onaylanana kadar öğrenci değil
+        self.assertEqual(op(pt, "resolveRequest", id=rid, approve=True).status_code, 403)  # veli onaylayamaz
+        # ret → veli görür, düzeltip yeniden gönderir
+        op(dt, "resolveRequest", id=rid, approve=False, reason="Adres eksik")
+        self.assertEqual((S(pt)["requests"][0]["status"], S(pt)["requests"][0]["reason"]), ("rejected", "Adres eksik"))
+        op(pt, "addChildRequest", id=rid, name="Deniz", cls="1-A", address="Çankaya, tam adres", lat=39.9, lng=32.8)
+        self.assertEqual(S(pt)["requests"][0]["status"], "pending")
+        self.assertEqual(op(at, "resolveRequest", id=rid, approve=True, edit={"cls": "2-B"}).status_code, 200)
+        st = S(pt); self.assertEqual(st["requests"], []); kid = st["students"][0]
+        self.assertEqual((kid["name"], kid["cls"], kid["lat"]), ("Deniz", "2-B", 39.9))
+        self.assertTrue(any(e["type"] == "childok" for e in st["events"]))
+        logs = [e["message"] for e in S(at)["events"] if e["type"] == "childlog"]
+        self.assertTrue(any("şoför reddetti (Adres eksik)" in m for m in logs) and any("yönetici onayladı" in m for m in logs), logs)
+        self.assertFalse(any(e["type"] == "childlog" for e in S(pt)["events"]))  # karar günlüğü yalnız şoför/yönetici
+        op(at, "deleteStudent", id=kid["id"])
 
 
 class SeedAndDeleteAll(unittest.TestCase):

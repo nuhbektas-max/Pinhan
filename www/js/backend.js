@@ -14,6 +14,8 @@ window.PN = window.PN || {};
       const mine = v.students.filter((s) => U.normPhone(s.parentPhone) === U.normPhone(phone));
       const ids = new Set(mine.map((s) => s.id));
       v.students = mine;
+      v.requests = (v.requests || []).filter((r) => U.normPhone(r.parentPhone) === U.normPhone(phone));
+      if (!mine.length) { v.live = null; v.vehicle.driverPhone = ''; v.vehicle.driverName = ''; } // onaylı çocuğu olmayan veli canlı konumu/şoför bilgisini görmez
       v.events = v.events.filter((e) => (e.studentId && ids.has(e.studentId)) || e.type === 'trip');
       if (v.trip) v.trip.order = v.trip.order.filter((i) => ids.has(i));
     }
@@ -40,8 +42,7 @@ window.PN = window.PN || {};
       let role = null;
       if (U.normPhone(doc.vehicle.driverPhone) === p) role = 'driver';
       else if (doc.vehicle.adminPhone && U.normPhone(doc.vehicle.adminPhone) === p) role = 'admin';
-      else if (doc.students.some((s) => U.normPhone(s.parentPhone) === p)) role = 'parent';
-      if (!role) throw new Error('Bu telefon numarası bu serviste kayıtlı değil.');
+      else role = 'parent'; // kayıtlı öğrencisi olmayan veli de girebilir; çocuğunu ekleyip onaya gönderir
       return { code, phone: p, role, token: btoa(JSON.stringify({ code, phone: p, role })) };
     },
     async state(sess) {

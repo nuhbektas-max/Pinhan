@@ -81,3 +81,18 @@ CREATE TABLE IF NOT EXISTS push_tokens (         -- FCM cihaz kayıtları (şof�
   updated     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_push_vehicle ON push_tokens(vehicle_id, role);
+
+CREATE TABLE IF NOT EXISTS student_requests (      -- Velinin eklediği, şoför/yönetici onayı bekleyen öğrenci kayıtları
+  id TEXT PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+  phone TEXT NOT NULL,
+  parent_name TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  cls TEXT NOT NULL DEFAULT '',
+  school TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  lat REAL, lng REAL,
+  status TEXT NOT NULL DEFAULT 'pending',          -- pending | rejected
+  reason TEXT NOT NULL DEFAULT '',
+  ts INTEGER NOT NULL
+);

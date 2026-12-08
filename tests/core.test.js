@@ -53,6 +53,22 @@ t('biniş/iniş olayları ve akşam seferi başlangıç durumu', () => {
   C.ops.endTrip(d, {}, D); C.ops.startTrip(d, { mode: 'evening' }, D);
   assert(d.students.every((x) => x.stopState === 'picked'));
 });
+t('veli çocuk ekler, yönetici onaylar/reddeder', () => {
+  const d = doc(), P = { role: 'parent', phone: '05329998877' }, A = { role: 'admin', phone: '05320000099' }, n0 = d.students.length;
+  assert.throws(() => C.ops.addChildRequest(d, { name: 'D' }, P), /adres/i);
+  assert.throws(() => C.ops.addChildRequest(d, { name: 'D', address: 'x' }, D), /veli/);
+  C.ops.addChildRequest(d, { name: 'Deniz', cls: '1-A', address: 'Çankaya', lat: 39.9, lng: 32.8 }, P);
+  assert.equal(d.students.length, n0); assert.equal(d.requests.length, 1);
+  const id = d.requests[0].id;
+  assert.throws(() => C.ops.resolveRequest(d, { id, approve: true }, P), /Yetki/);
+  C.ops.resolveRequest(d, { id, approve: false, reason: 'eksik' }, A); assert.equal(d.requests[0].status, 'rejected');
+  C.ops.addChildRequest(d, { id, name: 'Deniz', address: 'tam adres', lat: 39.9, lng: 32.8 }, P); assert.equal(d.requests[0].status, 'pending');
+  C.ops.resolveRequest(d, { id, approve: true, edit: { cls: '2-B' } }, A);
+  const kid = d.students[d.students.length - 1];
+  assert.equal(d.requests.length, 0); assert.equal(kid.cls, '2-B'); assert.equal(kid.parentPhone, '5329998877'); assert(d.events.some((e) => e.type === 'childok' && e.studentId === kid.id));
+  assert(d.events.some((e) => e.type === 'childlog' && /yönetici onayladı/.test(e.message)));
+  assert(d.events.some((e) => e.type === 'childlog' && /reddetti \(eksik\)/.test(e.message)));
+});
 t('tüm öğrenciler silinir; yabancı silemez', () => {
   const d = doc();
   assert.throws(() => C.ops.deleteAllStudents(d, {}, { role: 'parent', phone: '05320000011' }));
