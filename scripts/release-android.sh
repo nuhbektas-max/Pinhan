@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Üç ayrı İMZALI RELEASE APK üretir: veli, sofor, yonetici (isteğe bağlı Play Store AAB).
-#   ./scripts/release-android.sh            → dist/okul-servisi-{veli,sofor,yonetici}-release.apk
-#   ./scripts/release-android.sh --aab      → ayrıca .aab dosyaları
+# TEK İMZALI RELEASE APK üretir (şoför/veli/yönetici rolü sunucudan gelir; isteğe bağlı Play Store AAB).
+#   ./scripts/release-android.sh            → dist/okul-servisi-release.apk
+#   ./scripts/release-android.sh --aab      → ayrıca dist/okul-servisi-release.aab
 # İlk çalıştırmada keystore/release.jks ve keystore.properties oluşturulur (ikisi de git'e girmez).
 # ⚠ keystore/ klasörünü ve keystore.properties'i GÜVENLİ YERE YEDEKLEYİN: kaybederseniz uygulamayı bir daha güncelleyemezsiniz.
 set -euo pipefail
@@ -21,15 +21,11 @@ if [ ! -f keystore.properties ]; then
 fi
 
 ./scripts/setup-android.sh          # www → android, izinler, flavor'lar, imza ayarı
-(cd android && ./gradlew assembleVeliRelease assembleSoforRelease assembleYoneticiRelease \
-   $([ "${1:-}" = "--aab" ] && echo bundleVeliRelease bundleSoforRelease bundleYoneticiRelease))
+(cd android && ./gradlew assembleServisRelease $([ "${1:-}" = "--aab" ] && echo bundleServisRelease))
 
 mkdir -p dist; rm -f dist/okul-servisi-*
 BT=$(ls -d "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/* 2>/dev/null | sort -V | tail -1)
-for f in veli sofor yonetici; do
-  cp android/app/build/outputs/apk/$f/release/app-$f-release.apk dist/okul-servisi-$f-release.apk
-  [ "${1:-}" = "--aab" ] && cp android/app/build/outputs/bundle/${f}Release/app-$f-release.aab dist/okul-servisi-$f-release.aab
-  # Doğrulama: imza parmak izi (3 uygulamada aynı olmalı)
-  [ -n "$BT" ] && echo "[$f] $("$BT/apksigner" verify --print-certs dist/okul-servisi-$f-release.apk | grep 'SHA-256' | head -1)"
-done
-echo "Hazır: dist/okul-servisi-{veli,sofor,yonetici}-release.apk"
+cp android/app/build/outputs/apk/servis/release/app-servis-release.apk dist/okul-servisi-release.apk
+[ "${1:-}" = "--aab" ] && cp android/app/build/outputs/bundle/servisRelease/app-servis-release.aab dist/okul-servisi-release.aab
+[ -n "$BT" ] && echo "İmza: $("$BT/apksigner" verify --print-certs dist/okul-servisi-release.apk | grep 'SHA-256' | head -1)"
+echo "Hazır: dist/okul-servisi-release.apk"

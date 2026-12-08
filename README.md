@@ -68,25 +68,24 @@ python3 server/app.py          # :5000, ilk açılışta şema + Ankara örnek v
 ```
 `config.js`'te `BACKEND: 'remote'` ve `API_BASE` (https sunucu adresiniz) ayarlayın. Şema: `server/schema.sql` (vehicles, parents, students, trips, live_positions, trip_logs). Şoför konumu 3 sn'de bir `pushLocation` ile yazılır; istemciler 2,5 sn'de bir sorgular.
 
-## Android APK — üç ayrı uygulama
-| Uygulama | Paket adı | Kim kullanır | Yapabildikleri |
-|---|---|---|---|
-| **Servis Veli** | `tr.okulservisi.veli` | Veli | Canlı takip, "bugün binmeyecek", **çocuğunu ve ev adresini ekleme** (onay için şoför/yönetici), ev adresini/konumunu sonradan kendisi güncelleme, "Konumum", çocuk fotoğrafı, şoförü arama |
-| **Servis Şoför** | `tr.okulservisi.sofor` | Şoför | Sefer başlat/bitir, arka plan GPS yayını, rota, durak işlemleri, öğrenci yönetimi + veli kayıtlarını onaylama, sanal araç |
-| **Servis Yönetici** | `tr.okulservisi.yonetici` | Okul/servis yöneticisi | Canlı izleme, **veli kayıtlarını onaylama/reddetme**, öğrenci CRUD + JSON/CSV, ayarlar, olay günlüğü. **GPS yayını ve sefer kontrolü yok** |
+## Android APK — tek uygulama (`tr.okulservisi.takip`, "Okul Servisi")
+Herkes aynı uygulamayı kurar; **rolü yönetici belirler** (sunucu modunda):
+- **Yönetici** kullanıcı adı + şifreyle girer. Kullanıcıları ⚙ Ayarlar → "👥 Kullanıcılar ve erişim talepleri" ekranından yönetir.
+- **Şoför / veli** girişte **"📝 Erişim iste"** der (servis kodu, ad, telefon, görev). Yönetici talebi görür, görevi (şoför/veli) seçip **onaylar** veya sebep yazarak reddeder; onaylanınca uygulama kendiliğinden açılır (cihazdaki gizli anahtar giriş kodu olur). Yönetici isterse kişiyi kendisi tanımlayıp 6 haneli davet kodu da verebilir.
+- Tanımsız/onaysız kimse giremez; yönetici kaydı silince kişinin oturumu hemen kapanır.
+- Role göre ekran: şoför → sefer/GPS/rota/durak; veli → canlı takip, "binmeyecek", çocuk ve ev adresi ekleme (onay yönetici/şoförde); yönetici → izleme, onaylar, öğrenci CRUD, ayarlar (GPS yayını/sefer yok). Sunucu, rol dışı işlemleri reddeder.
 
-Her APK yalnızca kendi rolünün girişini kabul eder (yanlış rol: "Bu uygulama yalnızca … hesapları içindir"). Rol, flavor'un kendi `role.js` dosyasıyla APK'ya sabitlenir; web/demo sürümü (`www/js/role.js` = `null`) tüm rolleri kabul eder. Yönetici telefonu araç kaydında (`admin_phone`) tanımlanır; veliye gönderilmez. Sunucu, sefer/GPS işlemlerini (`startTrip`, `pushLocation`, `stopAction`…) yönetici ve veliye ayrıca reddeder.
 
 ```bash
-./scripts/setup-android.sh --apk      # 3 debug APK: android/app/build/outputs/apk/{veli,sofor,yonetici}/debug/
-./scripts/release-android.sh --aab    # 3 imzalı release APK (+AAB): dist/okul-servisi-{veli,sofor,yonetici}-release.*
+./scripts/setup-android.sh --apk      # debug APK: android/app/build/outputs/apk/servis/debug/
+./scripts/release-android.sh --aab    # imzalı release APK (+AAB): dist/okul-servisi-release.apk/.aab
 ```
-Release betiği ilk çalıştırmada `keystore/release.jks` ve `keystore.properties` üretir (git'e girmez; **yedekleyin**, kaybederseniz güncelleme yapılamaz). Üç uygulama aynı anahtarla imzalanır. Gereksinim: Node 18+, JDK 17+, Android SDK.
-- Push (FCM) için Firebase'de **üç paket adını** da kaydedip tek `google-services.json` içinde birleştirin.
+Release betiği ilk çalıştırmada `keystore/release.jks` ve `keystore.properties` üretir (git'e girmez; **yedekleyin**, kaybederseniz güncelleme yapılamaz). Gereksinim: Node 18+, JDK 17+, Android SDK.
+- Push (FCM) için Firebase'de `tr.okulservisi.takip` paket adını kaydedin.
 - İzinler: `android-additions/AndroidManifest-additions.xml`. Arka plan konumu: `@capacitor-community/background-geolocation`. Pil muafiyeti: özel `BatteryOptimization` eklentisi (şoför).
 
 ## Push bildirimleri (FCM)
-1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adları `tr.okulservisi.veli`, `.sofor`, `.yonetici`; üçünü de ekleyin), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
+1. Firebase konsolunda proje açın, Android uygulaması ekleyin (paket adı `tr.okulservisi.takip`), **`google-services.json`**'u `android-additions/google-services.json` olarak koyun (`setup-android.sh` `android/app/`'a kopyalar).
 2. Firebase → Proje ayarları → Hizmet hesapları → özel anahtar JSON'u indirin; sunucuda:
 ```bash
 pip install -r server/requirements.txt
