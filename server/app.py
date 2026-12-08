@@ -4,11 +4,13 @@
 Ortam değişkenleri: PINHAN_DB (varsayılan server/pinhan.db), PINHAN_SECRET, PORT.
 İş kuralları www/js/core.js ile aynıdır (yaklaşma alarmı, hız logu, izinli öğrenci vb.).
 """
+import base64
 import hashlib
 import hmac
 import json
 import math
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -84,6 +86,8 @@ def close_db(_):
 def init_db(path=None):
     con = sqlite3.connect(path or DB_PATH)
     con.executescript((HERE / "schema.sql").read_text())
+    if "photo_ver" not in [r[1] for r in con.execute("PRAGMA table_info(students)")]:  # eski veritabanı geçişi
+        con.execute("ALTER TABLE students ADD COLUMN photo_ver INTEGER NOT NULL DEFAULT 0")
     con.commit()
     con.close()
 
@@ -101,7 +105,7 @@ def on_api_error(e):
 @app.after_request
 def cors(resp):  # Capacitor WebView (https://localhost) → sunucu
     resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Token"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return resp
 
@@ -138,7 +142,7 @@ def bool_(x):
 def student_dict(r):
     return {
         "id": r["id"], "name": r["name"], "cls": r["cls"], "school": r["school"], "address": r["address"],
-        "photo": r["photo"], "lat": r["lat"], "lng": r["lng"],
+        "hasPhoto": bool(r["photo"]), "photoVer": r["photo_ver"], "lat": r["lat"], "lng": r["lng"],
         "parentName": r["parent_name"], "parentPhone": r["parent_phone"],
         "absentMorning": bool_(r["absent_morning"]), "absentEvening": bool_(r["absent_evening"]),
         "stopState": r["stop_state"], "notified": bool_(r["notified"]),
@@ -370,20 +374,40 @@ def _write_student(v, p, sid=None):
         raise ApiError("Öğrenci adı gerekli")
     pid = upsert_parent(v["id"], p.get("parentName"), p.get("parentPhone"))
     num = lambda x: None if x in (None, "") else float(x)  # noqa: E731
-    vals = (pid, p["name"].strip(), p.get("cls", ""), p.get("school", ""), p.get("address", ""), p.get("photo", ""),
+    vals = (pid, p["name"].strip(), p.get("cls", ""), p.get("school", ""), p.get("address", ""),
             num(p.get("lat")), num(p.get("lng")), int(bool(p.get("absentMorning"))), int(bool(p.get("absentEvening"))))
     d = db()
     if sid and d.execute("SELECT 1 FROM students WHERE id=? AND vehicle_id=?", (sid, v["id"])).fetchone():
-        d.execute("""UPDATE students SET parent_id=?, name=?, cls=?, school=?, address=?, photo=?, lat=?, lng=?, absent_morning=?, absent_evening=? WHERE id=?""", vals + (sid,))
+        d.execute("""UPDATE students SET parent_id=?, name=?, cls=?, school=?, address=?, lat=?, lng=?, absent_morning=?, absent_evening=? WHERE id=?""", vals + (sid,))
     else:
-        d.execute("""INSERT INTO students (id, vehicle_id, parent_id, name, cls, school, address, photo, lat, lng, absent_morning, absent_evening)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", ("s" + secrets.token_hex(5), v["id"]) + vals)
+        d.execute("""INSERT INTO students (id, vehicle_id, parent_id, name, cls, school, address, lat, lng, absent_morning, absent_evening)
+                     VALUES (?,?,?,?,?,?,?,?,?,?,?)""", ("s" + secrets.token_hex(5), v["id"]) + vals)
 
 
 def op_upsertStudent(v, a, args):
     need(a["role"] == "driver")
     p = args.get("student") or {}
     _write_student(v, p, p.get("id"))
+
+
+PHOTO_RE = re.compile(r"^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$")
+MAX_PHOTO_BYTES = 250_000
+
+
+def op_setPhoto(v, a, args):
+    """Fotoğrafı yalnızca çocuğun velisi ekleyebilir/silebilir (şoför görüntüler)."""
+    s = get_student(v, args.get("id"))
+    need(a["role"] == "parent" and norm_phone(s["parent_phone"]) == a["phone"], "Fotoğrafı yalnızca veli ekleyebilir")
+    photo = args.get("photo") or ""
+    if photo:
+        m = PHOTO_RE.match(photo)
+        try:
+            raw = base64.b64decode(m.group(1), validate=True) if m else b""
+        except ValueError:
+            raw = b""
+        if not raw.startswith(b"\xff\xd8") or len(raw) > MAX_PHOTO_BYTES:
+            raise ApiError("Geçersiz veya çok büyük fotoğraf (JPEG, en fazla 250 KB)")
+    db().execute("UPDATE students SET photo=?, photo_ver=? WHERE id=?", (photo, now_ms() if photo else 0, s["id"]))
 
 
 def op_deleteStudent(v, a, args):
@@ -465,6 +489,19 @@ def op():
         raise ApiError(f"Geçersiz veri: {e}")
     db().commit()
     return jsonify(ok=True)
+
+
+@app.get("/api/photo/<sid>")
+def photo(sid):
+    """Fotoğraf yalnızca yetkili oturuma (aynı servisin şoförü / çocuğun velisi) ve önbelleğe alınmadan verilir."""
+    v, a = auth(request.headers.get("X-Token"))
+    s = get_student(v, sid)
+    if not (a["role"] == "driver" or norm_phone(s["parent_phone"]) == a["phone"]) or not s["photo"]:
+        raise ApiError("Fotoğraf yok", 404)
+    raw = base64.b64decode(PHOTO_RE.match(s["photo"]).group(1))
+    return app.response_class(raw, mimetype="image/jpeg", headers={
+        "Cache-Control": "no-store, private", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline", "Cross-Origin-Resource-Policy": "cross-origin"})
 
 
 @app.get("/api/health")

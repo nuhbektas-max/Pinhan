@@ -93,5 +93,36 @@ class Push(unittest.TestCase):
         push.sender = push.send_fcm
 
 
+class Photos(unittest.TestCase):
+    JPG = "data:image/jpeg;base64," + __import__("base64").b64encode(b"\xff\xd8\xff\xe0" + b"0" * 50).decode()
+
+    def test_photo(self):
+        c = srv.app.test_client()
+        lg = lambda ph: c.post("/api/login", json={"code": "ANK-001", "phone": ph}).get_json()["token"]
+        dt = lg("05320000001")
+        op = lambda t, o, **a: c.post("/api/op", json={"token": t, "op": o, "args": a})
+        op(dt, "importStudents", replace=True, students=[
+            {"name": "Elif", "parentName": "A", "parentPhone": "05320000011"}, {"name": "Ahmet", "parentName": "B", "parentPhone": "05320000012"}])
+        sts = c.get("/api/state", query_string={"token": dt}).get_json()["students"]
+        elif_ = next(s for s in sts if s["name"] == "Elif"); p1, p2 = lg("05320000011"), lg("05320000012")
+        self.assertEqual(op(dt, "setPhoto", id=elif_["id"], photo=self.JPG).status_code, 403)      # şoför yükleyemez
+        self.assertEqual(op(p2, "setPhoto", id=elif_["id"], photo=self.JPG).status_code, 403)      # başka veli yükleyemez
+        self.assertEqual(op(p1, "setPhoto", id=elif_["id"], photo="data:image/png;base64,AAAA").status_code, 400)
+        self.assertEqual(op(p1, "setPhoto", id=elif_["id"], photo="data:image/jpeg;base64,AAAA").status_code, 400)  # JPEG imzası yok
+        self.assertEqual(op(p1, "setPhoto", id=elif_["id"], photo=self.JPG).status_code, 200)
+        st = c.get("/api/state", query_string={"token": p1}).get_json()["students"][0]
+        self.assertTrue(st["hasPhoto"]); self.assertNotIn("photo", st)                               # state fotoğraf baytı taşımaz
+        raw = c.get("/api/state", query_string={"token": dt}).get_data(as_text=True); self.assertNotIn("base64", raw)
+        get = lambda t: c.get("/api/photo/" + elif_["id"], headers={"X-Token": t} if t else {})
+        r = get(p1); self.assertEqual((r.status_code, r.mimetype), (200, "image/jpeg")); self.assertIn("no-store", r.headers["Cache-Control"])
+        self.assertEqual(get(dt).status_code, 200)                                                    # şoför görür
+        self.assertEqual(get(p2).status_code, 404)                                                    # başka veli göremez
+        self.assertEqual(get(None).status_code, 401)
+        self.assertEqual(c.get("/api/photo/" + elif_["id"] + "?token=" + p1).status_code, 401)        # token URL'de kabul edilmez
+        op(dt, "upsertStudent", student=dict(elif_, name="Elif Y"))                                   # şoför düzenlemesi fotoğrafı silmez
+        self.assertEqual(get(p1).status_code, 200)
+        self.assertEqual(op(p1, "setPhoto", id=elif_["id"], photo="").status_code, 200); self.assertEqual(get(p1).status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

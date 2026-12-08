@@ -46,7 +46,7 @@
     show(id) { document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); },
     initials(n) { return (n || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase(); },
     avatar(s) {
-      return s.photo ? `<img class="avatar" src="${U.esc(s.photo)}" alt="">` : `<div class="avatar">${U.esc(UI.initials(s.name))}</div>`;
+      return `<canvas class="avatar prot" data-pid="${U.esc(s.id)}"></canvas>`; // PN.Photo.hydrate çizer
     },
     openExternal(url) { window.open(url, '_system'); },
     download(name, text, mime) {
@@ -99,7 +99,7 @@
     UI.closeModal(); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
     Driver.teardown(); Parent.teardown();
-    SS.removeItem(SK); App.sess = null; UI.show('login');
+    PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login');
   }
   function enter(sess) {
     App.sess = sess; document.body.classList.toggle('night', isNight());
@@ -296,6 +296,7 @@
         <a class="btn sm" href="${U.telLink(s.parentPhone)}">📞</a></div>
         <div class="kv"><span><b>${U.fmtDist(d)}</b>kalan</span><span><b>${U.fmtEta(eta)}</b>ETA</span><span><b>${doc.trip.order.indexOf(s.id) + 1 || '•'}/${this.remaining(doc).length + (doc.students.filter((x) => x.stopState === 'dropped' || (mode === 'morning' && x.stopState === 'picked')).length)}</b>durak</span></div>
         <button class="btn primary" id="nvGo">🧭 Google Haritalar'da Navigasyonu Başlat</button>`;
+      PN.Photo.hydrate(el);
       el.querySelector('#nvGo').onclick = () => this.navigate(s);
       const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; act.appendChild(b); };
       if (mode === 'morning') {
@@ -324,7 +325,7 @@
         const list = doc.students.filter((s) => !q || (s.name + s.cls + s.parentName + s.address).toLowerCase().includes(q));
         const body = $('mBody'), keep = body.querySelector('#stSearch');
         const html = `<div class="btnrow"><input id="stSearch" placeholder="Ara…" value="${U.esc(this.filter)}" style="flex:1"><button class="btn sm primary" data-a="new">＋ Yeni</button></div>` +
-          list.map((s) => `<div class="card"><div class="top"><div><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)} · ${U.esc(s.school || doc.vehicle.school.name)}</small></div>
+          list.map((s) => `<div class="card"><div class="top">${UI.avatar(s)}<div style="flex:1"><div class="nm">${U.esc(s.name)} <small>${U.esc(s.cls)} · ${U.esc(s.school || doc.vehicle.school.name)}</small></div>
             <small>👪 ${U.esc(s.parentName)} · ${U.esc(s.parentPhone)}</small><br><small>${U.esc(s.address || 'Adres yok')}</small></div>
             <div>${C.hasLoc(s) ? '<span class="tag ok">📍 konumlu</span>' : '<span class="tag bad">konum yok</span>'}</div></div>
             ${s.pendingLoc ? `<div class="notice show">Veli yeni ev konumu gönderdi. <div class="btnrow" style="margin-top:6px"><button class="btn sm ok" data-a="loc-ok" data-id="${s.id}">Onayla</button><button class="btn sm bad" data-a="loc-no" data-id="${s.id}">Reddet</button></div></div>` : ''}
@@ -335,6 +336,7 @@
         if (keep && body.dataset.view === 'students') { // yazarken odağı kaybetmemek için yalnızca listeyi güncelle
           body.querySelectorAll('.card, p').forEach((n) => n.remove()); body.insertAdjacentHTML('beforeend', html.slice(html.indexOf('</div>') + 6));
         } else { body.innerHTML = html; body.dataset.view = 'students'; }
+        PN.Photo.hydrate(body);
       };
       UI.modal('Öğrenciler', '', (b) => {
         draw(); this._redraw = draw;
@@ -359,7 +361,7 @@
     },
     draft: null,
     studentForm(s) {
-      const d = this.draft = this.draft && this.draft._keep ? this.draft : Object.assign({ name: '', cls: '', school: '', parentName: '', parentPhone: '', address: '', lat: null, lng: null, photo: '' }, s || {});
+      const d = this.draft = this.draft && this.draft._keep ? this.draft : Object.assign({ name: '', cls: '', school: '', parentName: '', parentPhone: '', address: '', lat: null, lng: null }, s || {});
       d._keep = false;
       const f = (k, label, type) => `<label>${label}<input data-k="${k}" type="${type || 'text'}" value="${U.esc(d[k] == null ? '' : d[k])}"></label>`;
       UI.modal(d.id ? 'Öğrenciyi düzenle' : 'Yeni öğrenci', `
@@ -368,14 +370,8 @@
         ${f('address', 'Açık adres')}
         <div class="btnrow"><button class="btn sm primary" data-a="geo">🔎 Adresi Haritada Bul</button><button class="btn sm" data-a="pick">👆 Haritadan Seç</button></div>
         <div id="locInfo" class="notice show ${C.hasLoc(d) ? 'ok' : ''}">${C.hasLoc(d) ? `📍 Konum: ${(+d.lat).toFixed(5)}, ${(+d.lng).toFixed(5)}` : 'Konum yok. Adres yazıp haritada bulun, haritadan seçin ya da veli uygulamadan "Ev Konumumu Güncelle" göndersin.'}</div>
-        <label>Fotoğraf (isteğe bağlı)<input id="phFile" type="file" accept="image/*"></label>
         <button class="btn big ok" data-a="save">💾 Kaydet</button>`, (b) => {
         b.oninput = (e) => { const k = e.target.dataset.k; if (k) d[k] = e.target.value; };
-        b.querySelector('#phFile').onchange = (e) => {
-          const file = e.target.files[0]; if (!file) return; const r = new FileReader();
-          r.onload = () => { const img = new Image(); img.onload = () => { const c = document.createElement('canvas'), k = 160 / Math.max(img.width, img.height); c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); d.photo = c.toDataURL('image/jpeg', 0.7); UI.toast('Fotoğraf eklendi', 'ok'); }; img.src = r.result; };
-          r.readAsDataURL(file);
-        };
         b.onclick = async (e) => {
           const a = e.target.closest('[data-a]'); if (!a) return;
           if (a.dataset.a === 'geo') {
@@ -419,7 +415,7 @@
           await this.op('setSettings', { geofenceM: b.querySelector('#sGeo').value, speedLimit: b.querySelector('#sSpd').value, school: { name: b.querySelector('#sSchool').value, lat: school.lat, lng: school.lng } });
           UI.closeModal(); UI.toast('Ayarlar kaydedildi', 'ok');
         };
-        b.querySelector('#xJson').onclick = () => UI.download('ogrenciler.json', JSON.stringify(doc.students.map(({ id, stopState, notified, pendingLoc, ...r }) => r), null, 2), 'application/json');
+        b.querySelector('#xJson').onclick = () => UI.download('ogrenciler.json', JSON.stringify(doc.students.map(({ id, stopState, notified, pendingLoc, photo, photoVer, hasPhoto, ...r }) => r), null, 2), 'application/json');
         b.querySelector('#xCsv').onclick = () => {
           const cols = ['name', 'cls', 'school', 'parentName', 'parentPhone', 'address', 'lat', 'lng'];
           UI.download('ogrenciler.csv', '﻿' + [cols.join(',')].concat(doc.students.map((s) => cols.map((c) => U.csvEscape(s[c])).join(','))).join('\n'), 'text/csv');
@@ -459,6 +455,7 @@
       $('pAbsent').onclick = () => this.absentModal();
       $('pMyLoc').onclick = () => this.sendMyLocation();
       $('pLog').onclick = () => this.logModal();
+      $('pPhoto').onclick = () => this.photoModal();
     },
     kids(doc) { return doc.students; },
     render(doc) {
@@ -468,6 +465,8 @@
       // çocuk seçici
       $('pKids').innerHTML = kids.length > 1 ? kids.map((k) => `<button class="chip ${k.id === this.kid ? 'on' : ''}" data-id="${k.id}">${U.esc(k.name.split(' ')[0])}</button>`).join('') : '';
       $('pKids').onclick = (e) => { const c = e.target.closest('[data-id]'); if (c) { this.kid = c.dataset.id; this.render(App.doc); this.map.fit([doc.vehicle.school, kids.find((k) => k.id === this.kid)]); } };
+      $('pKidPhoto').dataset.pid = kid.id; $('pKidName').textContent = kid.name; $('pKidInfo').textContent = kid.cls + (kid.address ? ' · ' + kid.address : '');
+      PN.Photo.hydrate($('pSheet'));
       $('pStatus').textContent = t ? '● ' + MODE_TR[t.mode] : 'Şu an sefer yok';
       $('pStatus').classList.toggle('live', !!t);
       // harita
@@ -512,6 +511,24 @@
         const send = async (m, ev) => { try { await B.op(App.sess, 'setAbsence', { id: k.id, morning: m, evening: ev }); UI.closeModal(); UI.toast('Bildirim şoföre iletildi', 'ok'); } catch (e) { UI.toast(e.message, 'err'); } };
         b.querySelector('#aSave').onclick = () => send(val === 'm' || val === 'all', val === 'e' || val === 'all');
         b.querySelector('#aClear').onclick = () => send(false, false);
+      });
+    },
+    photoModal() {
+      const k = App.doc.students.find((x) => x.id === this.kid);
+      UI.modal(U.esc(k.name) + ' — Fotoğraf', `<canvas class="avatar prot photo-prev" data-pid="${U.esc(k.id)}"></canvas>
+        <p class="notice show">Fotoğraf isteğe bağlıdır. Yalnızca <b>siz ve servis şoförü</b> görebilirsiniz; kaydedilemez, dışa aktarılamaz ve ekran görüntüsü alınamaz. Üzerinde sizin numaranızla filigran görünür.</p>
+        <label class="btn big primary">📷 Fotoğraf Seç / Çek<input id="phFile" type="file" accept="image/*" hidden></label>
+        ${k.hasPhoto ? '<button class="btn bad" id="phDel">🗑 Fotoğrafı Kaldır</button>' : ''}`, (b) => {
+        PN.Photo.hydrate(b);
+        b.querySelector('#phFile').onchange = async (e) => {
+          try {
+            const data = await PN.Photo.prepare(e.target.files[0]);
+            await B.op(App.sess, 'setPhoto', { id: k.id, photo: data });
+            UI.toast('Fotoğraf kaydedildi', 'ok'); UI.closeModal();
+          } catch (er) { UI.toast(er.message, 'err'); }
+        };
+        const del = b.querySelector('#phDel');
+        if (del) del.onclick = async () => { await B.op(App.sess, 'setPhoto', { id: k.id, photo: '' }); PN.Photo.forget(); UI.toast('Fotoğraf silindi', 'ok'); UI.closeModal(); };
       });
     },
     async sendMyLocation() {

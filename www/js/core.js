@@ -13,7 +13,7 @@ window.PN = window.PN || {};
 
   function newStudent(p) {
     return Object.assign({
-      id: U().uid('s'), name: '', cls: '', school: '', parentName: '', parentPhone: '', address: '', photo: '',
+      id: U().uid('s'), name: '', cls: '', school: '', parentName: '', parentPhone: '', address: '', photo: '', photoVer: 0,
       lat: null, lng: null, absentMorning: false, absentEvening: false,
       stopState: 'waiting', notified: false, pendingLoc: null,
     }, p);
@@ -124,11 +124,20 @@ window.PN = window.PN || {};
     },
     upsertStudent(doc, a, auth) {
       need(auth.role === 'driver', 'Yetki yok');
-      const p = a.student || {};
+      const p = Object.assign({}, a.student || {});
+      delete p.photo; delete p.photoVer; delete p.hasPhoto; // fotoğrafı yalnızca veli yönetir
       need(p.name && p.name.trim(), 'Öğrenci adı gerekli');
       const i = p.id ? doc.students.findIndex((x) => x.id === p.id) : -1;
       if (i >= 0) doc.students[i] = Object.assign(doc.students[i], p);
       else doc.students.push(newStudent(p));
+    },
+    /** Fotoğrafı yalnızca çocuğun velisi ekler/siler (JPEG data-URL, ≤250 KB). */
+    setPhoto(doc, a, auth) {
+      const s = findStudent(doc, a.id);
+      need(auth.role === 'parent' && U().normPhone(s.parentPhone) === U().normPhone(auth.phone), 'Fotoğrafı yalnızca veli ekleyebilir');
+      const ph = a.photo || '';
+      if (ph) need(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(ph) && ph.length < 340000, 'Geçersiz veya çok büyük fotoğraf');
+      s.photo = ph; s.photoVer = ph ? Date.now() : 0;
     },
     deleteStudent(doc, a, auth) {
       need(auth.role === 'driver', 'Yetki yok');
@@ -138,7 +147,7 @@ window.PN = window.PN || {};
       need(auth.role === 'driver', 'Yetki yok');
       const list = (a.students || []).filter((s) => s && s.name);
       if (a.replace) doc.students = [];
-      list.forEach((s) => doc.students.push(newStudent(Object.assign({}, s, { id: undefined, stopState: 'waiting', notified: false }))));
+      list.forEach((s) => doc.students.push(newStudent(Object.assign({}, s, { photo: '', photoVer: 0, hasPhoto: undefined, id: undefined, stopState: 'waiting', notified: false }))));
     },
     setSettings(doc, a, auth) {
       need(auth.role === 'driver', 'Yetki yok');

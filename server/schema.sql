@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS students (            -- Öğrenciler
   cls             TEXT DEFAULT '',
   school          TEXT DEFAULT '',
   address         TEXT DEFAULT '',
-  photo           TEXT DEFAULT '',               -- küçük data-URL (isteğe bağlı)
+  photo           TEXT DEFAULT '',               -- veli yüklemesi, JPEG data-URL; yalnızca /api/photo ile yetkili kullanıcıya servis edilir
+  photo_ver       INTEGER NOT NULL DEFAULT 0,
   lat             REAL, lng REAL,
   absent_morning  INTEGER NOT NULL DEFAULT 0,
   absent_evening  INTEGER NOT NULL DEFAULT 0,

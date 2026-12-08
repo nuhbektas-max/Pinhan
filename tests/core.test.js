@@ -68,4 +68,20 @@ t('veli görünümü başkasının verisini sızdırmaz', () => {
 t('CSV ayrıştırma (tırnak, noktalı virgül)', () => {
   const r = U.parseCsv('name;cls\n"Ali, V";3-A\n'); assert.deepEqual(r[1], ['Ali, V', '3-A']);
 });
+t('fotoğrafı yalnızca çocuğun velisi ekler; şoför/başka veli ekleyemez', () => {
+  const d = doc(), s = d.students[0], img = 'data:image/jpeg;base64,/9j/4AAQ';
+  C.ops.setPhoto(d, { id: s.id, photo: img }, { role: 'parent', phone: '05320000011' });
+  assert.equal(s.photo, img); assert(s.photoVer > 0);
+  assert.throws(() => C.ops.setPhoto(d, { id: s.id, photo: img }, D), /yalnızca veli/);
+  assert.throws(() => C.ops.setPhoto(d, { id: s.id, photo: img }, { role: 'parent', phone: '05320000012' }), /yalnızca veli/);
+  assert.throws(() => C.ops.setPhoto(d, { id: s.id, photo: 'http://x/a.png' }, { role: 'parent', phone: '05320000011' }), /Geçersiz/);
+  C.ops.setPhoto(d, { id: s.id, photo: '' }, { role: 'parent', phone: '05320000011' }); assert.equal(s.photo, '');
+});
+t('şoför düzenlemesi/içe aktarma fotoğrafı ezmez ya da dışarıdan sokmaz', () => {
+  const d = doc(), s = d.students[0]; s.photo = 'data:image/jpeg;base64,AAAA';
+  C.ops.upsertStudent(d, { student: Object.assign({}, s, { photo: '', name: 'Yeni' }) }, D);
+  assert.equal(s.photo, 'data:image/jpeg;base64,AAAA'); assert.equal(s.name, 'Yeni');
+  C.ops.importStudents(d, { students: [{ name: 'X', photo: 'data:image/jpeg;base64,BBBB' }] }, D);
+  assert.equal(d.students[d.students.length - 1].photo, '');
+});
 console.log(n + ' test geçti');

@@ -40,6 +40,13 @@ python3 server/app.py
 - Veliye: yaklaşma, kapıda, biniş, teslim, sefer başladı/bitti (yalnız kendi çocuğu). Şoföre: izin bildirimi, konum isteği, hız aşımı.
 - Ölü token'lar (UNREGISTERED) otomatik silinir. Yalnız `BACKEND: 'remote'` + gerçek cihazda çalışır; gerçek FCM gönderimi bu ortamda denenmedi (testler sahte gönderici kullanır).
 
+## Çocuk fotoğrafı (isteğe bağlı, korumalı)
+Veli, "📷 Fotoğraf" ile yalnızca kendi çocuğunun fotoğrafını ekler/siler; şoför yalnızca görüntüler.
+- **Sunucu:** fotoğraf durum (`/api/state`) içinde taşınmaz; yalnızca `GET /api/photo/<id>` ile, `X-Token` başlığıyla, çocuğun velisine veya o servisin şoförüne, `Cache-Control: no-store` ile verilir. Yükleme: yalnızca JPEG, ≤250 KB, imza doğrulanır.
+- **Arayüz:** `<img>`/URL yok; `<canvas>`'a çizilir (kaydet/sürükle/uzun basma kapalı), izleyenin numarasıyla filigran taşır. JSON/CSV dışa aktarma ve içe aktarma fotoğrafı içermez. Yüklenirken EXIF/konum bilgisi silinir.
+- **Android:** `MainActivity` `FLAG_SECURE` ile ekran görüntüsü/ekran kaydını engeller (uygulamanın tamamında; son uygulamalar önizlemesi de boş görünür).
+- **Sınır:** başka bir kamerayla ekranın fotoğrafını çekmek veya kök (root) erişimli cihazları teknik olarak engellemek mümkün değildir; filigran bunu caydırmak içindir. Tarayıcı (web) sürümünde ekran görüntüsü engellenemez.
+
 ## Özellikler → dosyalar
 | Alan | Dosya |
 |---|---|

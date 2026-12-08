@@ -8,6 +8,7 @@ window.PN = window.PN || {};
   /** Role göre filtrelenmiş görünüm (sunucudaki ile aynı kural). */
   function viewFor(doc, role, phone) {
     const v = JSON.parse(JSON.stringify(doc));
+    v.students.forEach((s) => { s.hasPhoto = !!s.photo; });
     if (role === 'parent') {
       const mine = v.students.filter((s) => U.normPhone(s.parentPhone) === U.normPhone(phone));
       const ids = new Set(mine.map((s) => s.id));
@@ -53,6 +54,13 @@ window.PN = window.PN || {};
       this._save(db);
       return res;
     },
+    /** Fotoğraf baytları (Blob). Yerel modda belgeden, uzak modda yetkili uçtan gelir; DOM'a URL olarak verilmez. */
+    async photoBlob(sess, id) {
+      const s = this._load().vehicles[sess.code].students.find((x) => x.id === id);
+      const ok = s && s.photo && (sess.role === 'driver' || U.normPhone(s.parentPhone) === U.normPhone(sess.phone));
+      if (!ok) throw new Error('Fotoğraf yok');
+      return (await fetch(s.photo)).blob();
+    },
     subscribe(sess, cb) {
       let alive = true, last = '';
       const tick = async () => {
@@ -81,6 +89,11 @@ window.PN = window.PN || {};
       return this._req('/api/login', { method: 'POST', body: JSON.stringify({ code, phone }) });
     },
     state(sess) { return this._req('/api/state?token=' + encodeURIComponent(sess.token)); },
+    async photoBlob(sess, id) {
+      const r = await fetch(PN.CONFIG.API_BASE.replace(/\/$/, '') + '/api/photo/' + encodeURIComponent(id), { headers: { 'X-Token': sess.token }, cache: 'no-store' });
+      if (!r.ok) throw new Error('Fotoğraf yok');
+      return r.blob();
+    },
     op(sess, name, args) {
       return this._req('/api/op', { method: 'POST', body: JSON.stringify({ token: sess.token, op: name, args: args || {} }) });
     },
