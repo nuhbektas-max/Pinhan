@@ -143,6 +143,9 @@ def auth(token):
     v = db().execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
     if not v:
         raise ApiError("Servis bulunamadı", 404)
+    if role in ("driver", "parent") and not db().execute(
+            "SELECT 1 FROM invites WHERE vehicle_id=? AND phone=? AND role=?", (v["id"], phone, role)).fetchone():
+        raise ApiError("Hesabınız yönetici tarafından kaldırıldı.", 401)  # davet silinince açık oturum da düşer
     return v, {"role": role, "phone": phone}
 
 
@@ -208,6 +211,9 @@ def build_state(v, a):
     if a["role"] == "parent" and not students:  # onaylı çocuğu olmayan veli canlı konumu/şoför bilgisini görmez
         out["live"] = None
         out["vehicle"]["driverPhone"] = out["vehicle"]["driverName"] = ""
+    if a["role"] == "admin":
+        out["invites"] = [{"id": r["id"], "phone": r["phone"], "role": r["role"], "name": r["name"], "code": r["code"], "lastLogin": r["last_login"]}
+                          for r in d.execute("SELECT * FROM invites WHERE vehicle_id=? ORDER BY role, name, created", (v["id"],))]
     if a["role"] != "parent":  # yönetici bilgisi veliye gitmez
         out["vehicle"]["adminName"], out["vehicle"]["adminPhone"] = v["admin_name"], v["admin_phone"]
     return out
@@ -557,6 +563,32 @@ def op_setSettings(v, a, args):
                   (sc.get("name") or v["school_name"], float(sc["lat"]), float(sc["lng"]), v["id"]))
 
 
+def op_addInvite(v, a, args):
+    """Yönetici bir şoför/veli tanımlar; 6 haneli davet kodu üretilir (kullanıcıya yönetici iletir)."""
+    need(a["role"] == "admin", "Yalnızca yönetici kullanıcı tanımlayabilir")
+    phone, role, name = norm_phone(args.get("phone")), args.get("role"), str(args.get("name") or "").strip()[:80]
+    if len(phone) < 10:
+        raise ApiError("Geçerli bir telefon numarası girin.")
+    if role not in ("driver", "parent"):
+        raise ApiError("Görev şoför veya veli olmalı.")
+    d = db()
+    if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
+        raise ApiError("Bu numara zaten tanımlı. Önce eski kaydı silin.")
+    d.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES (?,?,?,?,?,?,?)",
+              ("i" + secrets.token_hex(5), v["id"], phone, role, name, f"{secrets.randbelow(10**6):06d}", now_ms()))
+    if role == "driver":  # veliler şoför adını/telefonunu görür
+        d.execute("UPDATE vehicles SET driver_phone=?, driver_name=? WHERE id=?", (phone, name or v["driver_name"], v["id"]))
+
+
+def op_removeInvite(v, a, args):
+    need(a["role"] == "admin", "Yalnızca yönetici kullanıcı silebilir")
+    d = db()
+    r = d.execute("SELECT * FROM invites WHERE id=? AND vehicle_id=?", (args.get("id"), v["id"])).fetchone()
+    if r:
+        d.execute("DELETE FROM invites WHERE id=?", (r["id"],))
+        d.execute("DELETE FROM push_tokens WHERE vehicle_id=? AND phone=? AND role=?", (v["id"], r["phone"], r["role"]))
+
+
 def op_registerPush(v, a, args):
     token = str(args.get("token") or "")
     if len(token) < 20:
@@ -600,17 +632,21 @@ def login():
     body = request.get_json(silent=True) or {}
     if body.get("username") is not None:
         return admin_login(body)
-    code, phone = str(body.get("code", "")).strip().upper(), norm_phone(body.get("phone"))
+    code, phone, inv = str(body.get("code", "")).strip().upper(), norm_phone(body.get("phone")), str(body.get("invite", "")).strip()
+    key = (request.remote_addr, phone)
+    n, until = _FAILS.get(key, (0, 0))
+    if until > time.time():
+        raise ApiError("Çok fazla hatalı deneme; biraz sonra tekrar deneyin.", 429)
     v = db().execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
-    if not v or len(phone) < 10:
-        raise ApiError("Servis kodu veya telefon numarası hatalı.", 401)
-    if norm_phone(v["driver_phone"]) == phone:
-        role = "driver"
-    elif v["admin_phone"] and not v["admin_hash"] and norm_phone(v["admin_phone"]) == phone:  # şifre tanımlıysa yalnız telefonla yönetici girişi kapalı
-        role = "admin"
-    else:
-        role = "parent"  # kayıtlı öğrencisi olmayan veli de girebilir; çocuğunu ekleyip onaya gönderir
-    return jsonify(code=code, phone=phone, role=role, token=sign(code, phone, role))
+    r = db().execute("SELECT * FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone() if v and len(phone) >= 10 else None
+    if not r or not inv or not hmac.compare_digest(r["code"], inv):
+        n += 1
+        _FAILS[key] = (n, time.time() + 60 if n >= 5 else 0)
+        raise ApiError("Servis kodu, telefon veya davet kodu hatalı. Yöneticiniz sizi tanımlamış olmalı.", 401)
+    _FAILS.pop(key, None)
+    db().execute("UPDATE invites SET last_login=? WHERE id=?", (now_ms(), r["id"]))
+    db().commit()
+    return jsonify(code=code, phone=phone, role=r["role"], token=sign(code, phone, r["role"]))
 
 
 @app.get("/api/state")
@@ -661,8 +697,8 @@ def apply_credentials(path=None):
     code = os.environ.get("SERVICE_CODE", "").strip().upper()
     row = con.execute("SELECT id FROM vehicles WHERE code=?", (code,)).fetchone() if code else con.execute("SELECT id FROM vehicles ORDER BY id LIMIT 1").fetchone()
     if row:
-        if drv:
-            con.execute("UPDATE vehicles SET driver_phone=? WHERE id=?", (drv, row[0]))
+        if drv and not con.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND role='driver'", (row[0],)).fetchone():
+            con.execute("UPDATE vehicles SET driver_phone=? WHERE id=?", (drv, row[0]))  # yalnız görüntü; giriş için davet gerekir
         if user and pw:
             con.execute("UPDATE vehicles SET admin_user=?, admin_hash=? WHERE id=?", (user, generate_password_hash(pw), row[0]))
         con.commit()

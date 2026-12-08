@@ -16,9 +16,10 @@
   <div class="login-card">
     <div class="logo">🚌</div>
     <h1 id="appTitle">Okul Servisi Takip</h1>
-    <p class="sub">Servis kodunuz ve telefon numaranızla şifresiz giriş yapın.</p>
+    <p class="sub">Servis kodu, telefon numaranız ve yöneticinizin verdiği davet koduyla giriş yapın.</p>
     <label>Servis Kodu<input id="inCode" autocomplete="off" autocapitalize="characters" placeholder="ANK-001"></label>
     <label id="phoneRow">Telefon No<input id="inPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
+    <label id="inviteRow">Davet Kodu<input id="inInvite" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 haneli kod"></label>
     <div id="adminFields" hidden>
       <label>Kullanıcı adı<input id="inUser" autocomplete="username" autocapitalize="none" placeholder="admin"></label>
       <label>Şifre<input id="inPass" type="password" autocomplete="current-password"></label>
