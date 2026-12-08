@@ -89,5 +89,24 @@ window.PN = window.PN || {};
     stop() { clearInterval(this.timer); this.timer = null; this.active = false; },
   };
 
-  PN.Broadcaster = Broadcaster; PN.Sim = Sim;
+  /** "Konumum": yalnızca ekranda mavi nokta için hafif GPS izleme (sunucuya hiçbir şey yazmaz, arka plan servisi başlatmaz). */
+  const Me = {
+    _w: null, last: null, active: false,
+    start(onFix, onErr) {
+      if (!navigator.geolocation) { onErr(new Error('Bu cihazda GPS desteklenmiyor.')); return false; }
+      this.active = true;
+      this._w = navigator.geolocation.watchPosition((p) => {
+        this.last = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+        onFix(this.last);
+      }, (e) => {
+        if (e.code === 1) { this.stop(); onErr(new Error('Konum izni verilmedi. Ayarlardan konum iznini açın.')); } // kalıcı hata
+        else if (!this._warned) { this._warned = true; PN.UI.toast('Konum şu an alınamıyor, aranıyor…'); } // geçici hata: izlemeyi sürdür
+      },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+      return true;
+    },
+    stop() { if (this._w != null) navigator.geolocation.clearWatch(this._w); this._w = null; this.active = false; this.last = null; this._warned = false; },
+  };
+
+  PN.Me = Me; PN.Broadcaster = Broadcaster; PN.Sim = Sim;
 })();

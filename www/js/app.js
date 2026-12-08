@@ -59,6 +59,18 @@
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') UI.closeModal(); });
   const isNight = () => { const h = new Date().getHours(); return h >= 19 || h < 6; };
 
+  /** "📍 Konumum" düğmesi: mavi noktayı aç/kapat; açılınca haritayı konuma ortalar. */
+  function bindMe(btn, view) {
+    let centered = false;
+    btn.onclick = () => {
+      if (PN.Me.active) { PN.Me.stop(); view.setMe(null); btn.classList.remove('on'); return; }
+      centered = false;
+      PN.Me.start((p) => { view.setMe(p); if (!centered) { centered = true; view.follow = false; view.center(p, 16); } }, (e) => { btn.classList.remove('on'); UI.toast(e.message, 'err', 5000); });
+      btn.classList.add('on'); UI.toast('Konumunuz aranıyor…');
+    };
+  }
+  function stopMe(view, btn) { PN.Me.stop(); view && view.setMe(null); btn && btn.classList.remove('on'); }
+
   /* ---------- FCM push (yalnızca Android/iOS uygulaması) ---------- */
   const Push = {
     token: null, listening: false,
@@ -98,7 +110,7 @@
   function logout() {
     UI.closeModal(); Push.unregister(App.sess);
     if (App.unsub) App.unsub(); App.unsub = null;
-    Driver.teardown(); Parent.teardown();
+    Driver.teardown(); Parent.teardown(); stopMe(Driver.map, $('dMe')); stopMe(Parent.map, $('pMe'));
     PN.Photo.forget(); SS.removeItem(SK); App.sess = null; UI.show('login');
   }
   function enter(sess) {
@@ -134,8 +146,8 @@
       $('dStudents').onclick = () => this.studentsModal();
       $('dSettings').onclick = () => this.settingsModal();
       $('dSim').onclick = () => this.toggleSim();
-      $('dMenu').onclick = () => this.settingsModal();
       $('dRecenter').onclick = () => this.map.recenterOnVehicle();
+      bindMe($('dMe'), this.map);
       $('dTheme').onclick = () => { this.night = !this.night; document.body.classList.toggle('night', this.night); this.map.setNight(this.night); };
     },
     op(name, args) { return B.op(App.sess, name, args).catch((e) => { UI.toast(e.message, 'err'); throw e; }); },
@@ -450,6 +462,7 @@
     teardown() { this.kid = null; this.map && this.map.setVehicle(null); },
     bind() {
       $('pRecenter').onclick = () => this.map.recenterOnVehicle();
+      bindMe($('pMe'), this.map);
       $('pMenu').onclick = () => UI.modal('Menü', `<div class="card"><b>👪 ${U.esc(App.sess.phone)}</b><small>Servis: ${U.esc(App.sess.code)}</small></div><button class="btn bad" id="pOut">Çıkış Yap</button>`, (b) => { b.querySelector('#pOut').onclick = logout; });
       $('pCall').onclick = () => { window.location.href = U.telLink(App.doc.vehicle.driverPhone); };
       $('pAbsent').onclick = () => this.absentModal();

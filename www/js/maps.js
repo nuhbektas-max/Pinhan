@@ -155,6 +155,8 @@ window.PN = window.PN || {};
     center(p, z) { return this.call((i) => i.center(p, z)); }
     recenterOnVehicle() { this.follow = true; return this.call((i) => i.recenter()); }
     resize() { return this.call((i) => i.resize()); }
+    /** Kullanıcının kendi konumu (mavi nokta + doğruluk çemberi); null → kaldır. */
+    setMe(loc) { return this.call((i) => i.setMe(loc)); }
   }
 
   /** Hareketi iki sağlayıcıda da aynı çalıştıran yardımcı: from→to arası D ms'de rAF ile ilerler. */
@@ -208,6 +210,14 @@ window.PN = window.PN || {};
     center(p, z) { this.map.setCenter(p); if (z) this.map.setZoom(z); }
     recenter() { if (this.last) this.map.panTo(this.last); }
     resize() { google.maps.event.trigger(this.map, 'resize'); }
+    setMe(loc) {
+      if (!loc) { if (this.me) { this.me.setMap(null); this.meAcc.setMap(null); this.me = null; } return; }
+      const pos = { lat: loc.lat, lng: loc.lng };
+      if (!this.me) {
+        this.me = new google.maps.Marker({ map: this.map, position: pos, zIndex: 9, title: 'Konumum', icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3, scale: 8 } });
+        this.meAcc = new google.maps.Circle({ map: this.map, center: pos, radius: loc.acc || 30, fillColor: '#1a73e8', fillOpacity: 0.15, strokeOpacity: 0, clickable: false });
+      } else { this.me.setPosition(pos); this.meAcc.setCenter(pos); this.meAcc.setRadius(loc.acc || 30); }
+    }
   }
 
   /* ---- Leaflet / OpenStreetMap uygulaması */
@@ -255,6 +265,14 @@ window.PN = window.PN || {};
     center(p, z) { this.map.setView([p.lat, p.lng], z || this.map.getZoom()); }
     recenter() { if (this.last) this.map.panTo([this.last.lat, this.last.lng]); }
     resize() { this.map.invalidateSize(); }
+    setMe(loc) {
+      if (!loc) { if (this.me) { this.map.removeLayer(this.me); this.map.removeLayer(this.meAcc); this.me = null; } return; }
+      const ll = [loc.lat, loc.lng];
+      if (!this.me) {
+        this.meAcc = L.circle(ll, { radius: loc.acc || 30, color: '#1a73e8', weight: 0, fillOpacity: 0.15, interactive: false }).addTo(this.map);
+        this.me = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false }).addTo(this.map);
+      } else { this.me.setLatLng(ll); this.meAcc.setLatLng(ll).setRadius(loc.acc || 30); }
+    }
   }
 
   PN.Maps = Maps; PN.MapView = MapView;
