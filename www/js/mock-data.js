@@ -19,3 +19,10 @@ PN.MOCK = {
     { name: 'Can Öztürk', cls: '3-A', parentName: 'Murat Öztürk', parentPhone: '05320000016', address: 'Balgat, Çankaya', lat: 39.9068, lng: 32.8290 },
   ],
 };
+/* Gerçek kimlik bilgileri repoda tutulmaz: scripts/make-local-config.js, gitignore'lu www/js/local.config.js üretir
+   (şoför telefonu + yönetici kullanıcı adı ve PBKDF2 karması). Varsa demo hesapları devre dışı kalır. */
+if (PN.LOCAL) {
+  if (PN.LOCAL.driverPhone) PN.MOCK.vehicle.driverPhone = PN.LOCAL.driverPhone;
+  if (PN.LOCAL.adminHash) PN.MOCK.vehicle.adminPhone = ''; // şifre varken yalnız telefonla yönetici girişi yok
+  if (PN.LOCAL.driverName) PN.MOCK.vehicle.driverName = PN.LOCAL.driverName;
+}
