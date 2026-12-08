@@ -186,7 +186,7 @@
       if (!this.bound) { this.bind(); this.bound = true; }
       this.map.resize();
     },
-    teardown() { PN.Sim.stop(); PN.Broadcaster.stop(); this.routeKey = ''; this.map && this.map.setVehicle(null); },
+    teardown() { clearInterval(this._wd); this._wd = null; PN.Sim.stop(); PN.Broadcaster.stop(); this.routeKey = ''; this.map && this.map.setVehicle(null); },
     bind() {
       $('dMainBtn').onclick = () => (App.doc && App.doc.trip ? this.confirmEnd() : this.chooseMode());
       $('dStudents').onclick = () => this.studentsModal();
@@ -209,6 +209,7 @@
     async startTrip(mode) {
       await this.batteryPrompt();
       this.noResume = true; // bu akış paylaşımı kendisi başlatır
+      this.lastFixAt = Date.now();
       try {
         await this.op('startTrip', { mode });
         this.routeKey = '';
@@ -236,6 +237,17 @@
         UI.toast('Sefer bitti. Konum paylaşımı durduruldu.', 'ok');
       } finally { this.noResume = false; }
     },
+    /** Sefer sürerken 40 sn konum gelmezse şoförü uyarır (GPS kapalı, izin geri alındı, pil kısıtı…). */
+    watchdog() {
+      if (this._wd) return;
+      this._wd = setInterval(() => {
+        if (!App.doc || !App.doc.trip || App.sess.role !== 'driver' || PN.Sim.active || !PN.Broadcaster.active) return;
+        if (Date.now() - (this.lastFixAt || 0) > 40000 && Date.now() - (this._wdWarn || 0) > 120000) {
+          this._wdWarn = Date.now();
+          UI.toast('Konum alınamıyor! GPS\'in açık olduğunu ve konum izninin "Her zaman" olduğunu kontrol edin.', 'err', 8000);
+        }
+      }, 10000);
+    },
     /** Uygulama sefer sürerken kapanıp açıldıysa (çökme, yeniden başlatma) konum paylaşımını yeniden başlatır. */
     resumeBroadcast(doc) {
       if (!doc.trip || App.sess.role !== 'driver' || PN.Broadcaster.active || PN.Sim.active || this.noResume || this._resuming) return;
@@ -244,7 +256,7 @@
         .catch((e) => UI.toast(e.message, 'err')).finally(() => { this._resuming = false; });
     },
     onFix(f) {
-      this.lastFix = f; this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
+      this.lastFix = f; this.lastFixAt = Date.now(); this.map.setVehicle({ lat: f.lat, lng: f.lng, bearing: f.bearing });
       $('dSpeed').textContent = Math.round(f.speed) + ' km/s';
       const lim = App.doc && App.doc.vehicle.speedLimit;
       $('dSpeed').style.background = lim && f.speed > lim ? '#d92d20' : '';
@@ -258,6 +270,7 @@
       try { if ((await BO.isIgnoring()).value) return; } catch (e) { return; }
       await new Promise((res) => {
         UI.modal('Pil kısıtlamasını kaldırın', `<p>Ekran kapalıyken veya başka uygulamadayken konumun kesilmemesi için bu uygulamayı <b>pil optimizasyonundan muaf</b> tutmanız gerekir.</p>
+          <small>Xiaomi/Redmi/Oppo/Huawei gibi telefonlarda ayrıca: Ayarlar → Uygulamalar → Okul Servisi → <b>Otomatik başlat</b> açık, <b>Pil tasarrufu: Kısıtlama yok</b>; son uygulamalarda uygulamayı kilitleyin.</small>
           <button class="btn big ok" id="bAllow">Ayarı Aç</button><button class="btn" id="bLater">Şimdilik geç</button>`, (b) => {
           b.querySelector('#bAllow').onclick = async () => { await BO.request().catch(() => {}); localStorage.setItem('pinhan.battery.ok', '1'); UI.closeModal(); res(); };
           b.querySelector('#bLater').onclick = () => { UI.closeModal(); res(); };
@@ -318,6 +331,7 @@
       const mb = $('dMainBtn'); mb.textContent = t ? '⏹ Seferi Bitir' : '▶ Seferi Başlat'; mb.className = 'btn big ' + (t ? 'bad' : 'ok');
       if (!PN.Sim.active) $('dSim').textContent = '🧪 Sanal Araç';
       if (t) { this.computeRoute(); this.resumeBroadcast(doc); }
+      if (App.sess.role === 'driver') this.watchdog();
       this.handleEvents(doc);
       this.renderNext(doc); this.renderMap(doc);
       if (!this.studentsOpen) return; // modal açıkken yeniden çizilmez

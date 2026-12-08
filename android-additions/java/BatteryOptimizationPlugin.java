@@ -12,9 +12,31 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Pil optimizasyonu muafiyeti: isIgnoring() / request(). JS: Capacitor.registerPlugin('BatteryOptimization') */
+/** Pil optimizasyonu muafiyeti: isIgnoring() / request(); sefer boyunca CPU'yu uyanık tutma: keepAwake() / release(). JS: Capacitor.registerPlugin('BatteryOptimization') */
 @CapacitorPlugin(name = "BatteryOptimization")
 public class BatteryOptimizationPlugin extends Plugin {
+    private PowerManager.WakeLock wakeLock;
+
+    /** Ekran kapalıyken de konum gönderimi (ağ isteği) için CPU uyumasın; en çok 14 saat, sefer bitince release(). */
+    @PluginMethod
+    public synchronized void keepAwake(PluginCall call) {
+        try {
+            if (wakeLock == null || !wakeLock.isHeld()) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "okulservisi:sefer");
+                wakeLock.setReferenceCounted(false);
+                wakeLock.acquire(14 * 60 * 60 * 1000L);
+            }
+        } catch (Exception e) { /* izin/OEM kısıtı: sessizce geç */ }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public synchronized void release(PluginCall call) {
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception e) { /* */ }
+        wakeLock = null;
+        call.resolve();
+    }
 
     @PluginMethod
     public void isIgnoring(PluginCall call) {

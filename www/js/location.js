@@ -23,6 +23,7 @@ window.PN = window.PN || {};
         onFix({ lat: f.lat, lng: f.lng, speed: speed || 0, bearing: bearing || 0 });
       };
       if (isNative()) {
+        try { await Capacitor.registerPlugin('BatteryOptimization').keepAwake(); } catch (e) { /* eski sürüm */ }
         const BG = Capacitor.registerPlugin('BackgroundGeolocation');
         this._id = await BG.addWatcher({
           backgroundTitle: 'Servis seferi sürüyor', backgroundMessage: 'Konumunuz velilerle paylaşılıyor.',
@@ -41,6 +42,7 @@ window.PN = window.PN || {};
     },
     async stop() {
       this.active = false;
+      if (isNative()) { try { await Capacitor.registerPlugin('BatteryOptimization').release(); } catch (e) { /* */ } }
       if (this._id != null) { try { await Capacitor.registerPlugin('BackgroundGeolocation').removeWatcher({ id: this._id }); } catch (e) { /* */ } this._id = null; }
       if (this._web != null) { navigator.geolocation.clearWatch(this._web); this._web = null; }
       if (this._wake) { try { await this._wake.release(); } catch (e) { /* */ } this._wake = null; }
