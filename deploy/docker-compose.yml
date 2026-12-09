@@ -1,0 +1,28 @@
+# Oracle (veya herhangi bir VPS) için: uygulama + otomatik HTTPS (Caddy).  Kullanım: deploy/oracle-setup.sh
+services:
+  app:
+    build: ..
+    restart: always
+    env_file: .env            # ADMIN_USER, ADMIN_PASSWORD, PINHAN_SECRET, SERVICE_CODE (repoya girmez)
+    environment:
+      PINHAN_DB: /data/pinhan.db
+      PORT: "8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  caddy:
+    image: caddy:2
+    restart: always
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [app]
+volumes:
+  caddy_data:
