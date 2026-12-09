@@ -639,13 +639,13 @@
     /* --- kullanıcı tanımlama (yönetici): şoför/veli + davet kodu --- */
     usersModal() {
       const draw = () => {
-        const inv = (App.doc.invites || []), ROLE = { driver: '👨‍✈️ Şoför', parent: '👪 Veli' };
+        const inv = (App.doc.invites || []), ROLE = { driver: '👨‍✈️ Şoför', parent: '👪 Veli', admin: '🛡 Yönetici' };
         const reqs = (App.doc.accessRequests || []).map((q) => `<div class="card rq"><div class="top"><div style="flex:1"><div class="nm">📝 ${U.esc(q.name)}</div>
             <small>${U.esc(q.phone)} · ${U.fmtTime(q.ts)}</small></div>
             <div><select data-role="${q.id}"><option value="parent" ${q.role === 'parent' ? 'selected' : ''}>👪 Veli</option><option value="driver" ${q.role === 'driver' ? 'selected' : ''}>👨‍✈️ Şoför</option></select></div></div>
             <div class="btnrow"><button class="btn sm ok" data-ok="${q.id}">✅ Onayla</button><button class="btn sm bad" data-no="${q.id}">✖ Reddet</button></div></div>`).join('');
         const html = (reqs ? '<b>Bekleyen erişim talepleri</b>' + reqs : '') + `<small>Kişi uygulamadan "Erişim iste" ile talep eder; siz görevini (şoför/veli) seçip onaylarsınız. İsterseniz kişiyi aşağıdan kendiniz de tanımlayıp 6 haneli kodu iletebilirsiniz. Silerseniz erişim hemen kapanır.</small>
-          <div class="card"><div class="grid2"><label>Görev<select id="uRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option></select></label>
+          <div class="card"><div class="grid2"><label>Görev<select id="uRole"><option value="parent">👪 Veli</option><option value="driver">👨‍✈️ Şoför</option><option value="admin">🛡 Yönetici</option></select></label>
           <label>Ad soyad<input id="uName" placeholder="Ad Soyad"></label></div>
           <label>Telefon<input id="uPhone" type="tel" inputmode="tel" placeholder="05xx xxx xx xx"></label>
           <button class="btn ok" id="uAdd">＋ Tanımla ve kod üret</button></div>` +
