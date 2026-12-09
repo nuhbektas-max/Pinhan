@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="tr" xml:lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Okul Servisi — Kullanım Rehberi</title>
+  <style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+
+ul.task-list[class]{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+font-size: inherit;
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
+  <style type="text/css">@page{size:A4;margin:16mm}
+body{font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#14213d;line-height:1.5;max-width:820px;margin:24px auto;padding:0 16px;font-size:15px}
+h1.title{font-size:30px;border-bottom:4px solid #f5b301;padding-bottom:8px;margin-bottom:6px}
+h1{font-size:24px;background:#14213d;color:#fff;padding:8px 14px;border-radius:8px;margin-top:32px;page-break-after:avoid}
+h2{font-size:18px;color:#14213d;border-left:5px solid #f5b301;padding-left:10px;margin-top:22px;page-break-after:avoid}
+h3{font-size:16px}
+blockquote{background:#fff8e1;border-left:5px solid #f5b301;margin:12px 0;padding:8px 14px;border-radius:6px}
+code{background:#eef1f6;padding:1px 6px;border-radius:4px}
+li{margin:3px 0}
+p{margin:8px 0}
+@media print{h1{-webkit-print-color-adjust:exact;print-color-adjust:exact}blockquote{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Okul Servisi — Kullanım Rehberi</h1>
+</header>
+<p><strong>Okul Servisi</strong>, servis aracının canlı konumunu
+velilerle paylaşan Android uygulamasıdır. Herkes <strong>aynı
+uygulamayı</strong> kurar; ekranı <strong>rolünüz</strong> belirler:
+<strong>Veli</strong>, <strong>Şoför</strong> ya da
+<strong>Yönetici</strong>.</p>
+<h1 id="herkes-için-kurulum-ve-giriş">1. Herkes için: kurulum ve
+giriş</h1>
+<h2 id="kurulum">Kurulum</h2>
+<ol type="1">
+<li>Size gönderilen <strong>okul-servisi-release.apk</strong> dosyasını
+telefona indirin.</li>
+<li>Dosyaya dokunup kurun. “Bilinmeyen kaynaklardan yükleme” uyarısı
+çıkarsa <strong>izin verin</strong> (Ayarlar → bu kaynaktan yüklemeye
+izin ver).</li>
+<li>Uygulamanın <strong>konum</strong>, <strong>bildirim</strong> ve
+(şoför için) <strong>pil</strong> izin isteklerini kabul edin.</li>
+</ol>
+<p>Yeni sürüm geldiğinde yeni APK’yı eskisinin üstüne kurun; kaldırmanız
+gerekmez.</p>
+<h2 id="giriş-veli-ve-şoför-erişim-iste">Giriş (veli ve şoför): “Erişim
+iste”</h2>
+<p>Uygulamaya kimse kendi kendine giremez; <strong>yönetici
+onaylar</strong>.</p>
+<ol type="1">
+<li>Uygulamayı açın. <strong>Servis Kodu</strong> alanına yöneticinizin
+verdiği kodu yazın (örnek: <code>ANK-001</code>).</li>
+<li><strong>📝 Erişim iste (yeni kullanıcı)</strong> düğmesine
+basın.</li>
+<li><strong>Ad soyad</strong>, <strong>telefon numaranız</strong> ve
+<strong>görevinizi</strong> (Veli ya da Şoför) girin.</li>
+<li><strong>KVKK aydınlatma metni ve sorumluluk beyanını</strong>
+okuyun, kutuyu işaretleyin.</li>
+<li><strong>Talebi Gönder</strong> deyin. Talebiniz yöneticiye iletilir
+ve ekranda bekleme mesajı görünür.</li>
+<li>Yönetici onaylayınca uygulama <strong>kendiliğinden
+açılır</strong>.</li>
+</ol>
+<blockquote>
+<p><strong>Yönetici size 6 haneli bir davet kodu verdiyse:</strong>
+Servis kodu + telefon numaranız + davet kodunuzla doğrudan giriş
+yapabilirsiniz.</p>
+</blockquote>
+<h2 id="kvkk-ve-sorumluluk-onayı">KVKK ve sorumluluk onayı</h2>
+<p>İlk girişte <strong>KVKK aydınlatma metni, açık rıza ve sorumluluk
+beyanı</strong> ekranı çıkar. Onaylamadan uygulama açılmaz (kişisel
+veriler gösterilmez). <strong>Reddet ve çık</strong> derseniz oturumunuz
+kapanır. Metne giriş ekranındaki <em>KVKK Aydınlatma Metni</em>
+bağlantısından her zaman ulaşabilirsiniz.</p>
+<h2 id="ekran-ayarları">Ekran ayarları</h2>
+<p><strong>Ayarlar</strong> (veli için <strong>☰ Menü</strong>)
+bölümünde:</p>
+<ul>
+<li><strong>🌓 Tema:</strong> Otomatik (akşam koyu) / Hep koyu / Hep
+açık</li>
+<li><strong>🔤 Yazı ve düğme boyutu:</strong> Küçük, Orta, Büyük.
+Yazılar fazla büyük geliyorsa <em>Küçük</em>’ü seçin; harita büyür.</li>
+</ul>
+<h1 id="veli-rehberi">2. Veli rehberi</h1>
+<h2 id="ilk-adım-çocuğunuzu-ekleyin">İlk adım: çocuğunuzu ekleyin</h2>
+<ol type="1">
+<li><strong>➕ Çocuğumu Ekle</strong>’ye basın.</li>
+<li>Çocuğun <strong>adı soyadı</strong>, <strong>sınıfı</strong> ve
+<strong>ev adresini</strong> girin.</li>
+<li><strong>📍 Adresi Bul ve Onaya Gönder</strong> ile adresi aratıp
+gönderin. Evdeyseniz <strong>🎯 Şu Anki Konumum Ev Adresi — Onaya
+Gönder</strong> daha kesin sonuç verir. Kayıt <strong>“onay
+bekliyor”</strong> olur.</li>
+<li><strong>Şoför ya da yönetici onaylayınca</strong> size bildirim
+gelir ve canlı takip açılır. Reddedilirse <strong>nedenini</strong>
+görürsünüz; düzeltip yeniden gönderebilirsiniz.</li>
+</ol>
+<p>Onaylanana kadar canlı konum <strong>görünmez</strong>. Birden fazla
+çocuğunuz varsa ayrı ayrı ekleyin; üstteki çocuk adlarından seçim
+yaparsınız.</p>
+<h2 id="ana-ekran">Ana ekran</h2>
+<ul>
+<li><strong>Durum kartı</strong> servisin durumunu renkle söyler:
+<ul>
+<li>🟢 <strong>Servis yolda</strong></li>
+<li>🟡 <strong>Servis yaklaşıyor</strong></li>
+<li>🔔 <strong>Servis kapıda</strong></li>
+<li>✅ <strong>Tamamlandı</strong> (bindi / teslim edildi)</li>
+<li>⚪ <strong>Servis bekleniyor</strong> (sefer yok)</li>
+</ul></li>
+<li><strong>Harita:</strong> Servis aracı canlı hareket eder; evinizin
+ve okulun konumu işaretlidir.</li>
+<li><strong>Hız / Evinize kalan / Tahmini varış:</strong> Aracın hızı,
+size kalan yol ve tahmini varış süresi.</li>
+<li><strong>Şoför kartı:</strong> Şoförün adı, telefonu ve plakası
+görünür. <strong>📞 Şoförü Ara</strong> ile arayabilirsiniz.</li>
+</ul>
+<h2 id="bildirimler">Bildirimler</h2>
+<p>Servis evinize <strong>yaklaşırken</strong>, <strong>kapıya
+geldiğinde</strong>, çocuğunuz <strong>bindiğinde</strong>,
+<strong>teslim edildiğinde</strong> ve <strong>sefer başladığında /
+bittiğinde</strong> uyarı alırsınız. Geçmiş bildirimler için <strong>🔔
+Bildirimler</strong>’e dokunun.</p>
+<blockquote>
+<p><strong>Not:</strong> Bildirimler şu an uygulama
+<strong>açıkken</strong> garanti çalışır. Uygulama kapalıyken bildirim
+için Firebase ayarı gerekir (yönetici tarafından yapılır).</p>
+</blockquote>
+<h2 id="bugün-binmeyecek">Bugün binmeyecek</h2>
+<p>Çocuğunuz servise binmeyecekse <strong>🚫 Bugün Binmeyecek</strong>’e
+basın. <strong>🌅 Sabah</strong>, <strong>🌇 Akşam</strong> ya da
+<strong>Tüm gün</strong> seçip <strong>Bildir</strong>’e basın. Bildirim
+şoförün ekranına anında düşer ve çocuğunuz rotadan çıkarılır. Fikir
+değiştirirseniz düğme <strong>↩︎ İzni Düzenle</strong>’ye döner;
+<strong>✔ Servisi kullanacak</strong> ile izni kaldırın.</p>
+<h2 id="ev-adresi-konumu">Ev adresi / konumu</h2>
+<p>Taşındıysanız <strong>📍 Ev Adresi / Konumu</strong>’na basın. Yeni
+adresi yazıp <strong>📍 Adresi Bul ve Kaydet</strong>’e basın ya da
+evdeyken <strong>🎯 Şu Anki Konumumu Ev Yap</strong>’ı kullanın.
+Değişiklik <strong>onay beklemeden hemen</strong> uygulanır ve olay
+günlüğüne düşer.</p>
+<h2 id="fotoğraf-isteğe-bağlı">Fotoğraf (isteğe bağlı)</h2>
+<p><strong>📷 Fotoğraf</strong> ile yalnızca <strong>kendi
+çocuğunuzun</strong> fotoğrafını ekleyip silebilirsiniz. Fotoğraf şoföre
+görünür, korumalıdır (ekran görüntüsü engellidir, üzerinde filigran
+vardır).</p>
+<h2 id="çıkış">Çıkış</h2>
+<p><strong>☰ Menü → Çıkış Yap</strong>.</p>
+<h1 id="şoför-rehberi">3. Şoför rehberi</h1>
+<h2 id="ilk-girişte">İlk girişte</h2>
+<p><strong>Şoför bilgileri</strong> penceresi açılır:
+<strong>ad</strong>, <strong>telefon</strong> ve <strong>plaka</strong>
+yazın. Bu bilgi <strong>velilere görünür</strong> (veliler sizi
+arayabilir). Sonradan <strong>⚙ Ayarlar → Şoför bilgileri</strong>’nden
+değiştirilir.</p>
+<h2 id="telefon-ayarları-önemli-bir-kez">Telefon ayarları (önemli, bir
+kez)</h2>
+<ul>
+<li>Konum iznini <strong>“Her zaman izin ver”</strong> yapın. Yoksa
+ekran kapanınca konum kesilir.</li>
+<li><strong>Pil optimizasyonu muafiyeti:</strong> Uygulama açılışta
+isteyecek, <strong>Ayarı Aç</strong>’a basın. Xiaomi / Redmi / Oppo /
+Huawei telefonlarda ayrıca: Ayarlar → Uygulamalar → Okul Servisi →
+<strong>Otomatik başlat: Açık</strong>, <strong>Pil tasarrufu: Kısıtlama
+yok</strong>; son uygulamalarda uygulamayı
+<strong>kilitleyin</strong>.</li>
+</ul>
+<h2 id="seferi-başlatma">Seferi başlatma</h2>
+<ol type="1">
+<li><strong>▶ Seferi Başlat</strong>’a basın.</li>
+<li><strong>🌅 Sabah</strong> (evlerden al, okula bırak) ya da
+<strong>🌇 Akşam</strong> (okuldan al, evlere bırak) seçin.</li>
+<li>Konum paylaşımı başlar, rota haritada çizilir. Üstte <strong>● Sabah
+seferi</strong> ve hızınız görünür.</li>
+</ol>
+<h2 id="sefer-sırasında">Sefer sırasında</h2>
+<ul>
+<li>Altta <strong>sıradaki öğrenci</strong> kartı vardır (adı, adresi,
+kalan yol ve süre). <strong>🧭 Harita Uygulamasında Yol Tarifi</strong>
+ile telefonunuzdaki harita uygulaması açılır.</li>
+<li>Durağa vardığınızda <strong>🔔 Kapıda Bekleniyor</strong>’a basın.
+Veliye “servis kapıda” bildirimi gider.</li>
+<li>Çocuk <strong>sabah</strong> servise bindiğinde <strong>✅ Öğrenci
+Alındı</strong>; <strong>akşam</strong> evde indiğinde <strong>🏠 Eve
+Teslim Edildi</strong>’ye basın.</li>
+<li>Sabah tüm öğrenciler alınınca <strong>🏫 Okula Teslim
+Edildi</strong> çıkar.</li>
+<li>İşiniz bitince <strong>⏹ Seferi Bitir</strong>’e basın (onay sorar).
+Konum paylaşımı durur.</li>
+</ul>
+<p>Yaklaşma, hız ve izin bildirimleri otomatiktir: servis bir eve
+belirlenen mesafede yaklaşınca veliye uyarı gider; hız limitini
+aşarsanız size ve yöneticiye uyarı düşer.</p>
+<h2 id="rota-ekranı-rota">Rota ekranı (📋 Rota)</h2>
+<ul>
+<li><strong>📋 Önceki sıra:</strong> Bir önceki seferdeki sırayı
+kullanır (yeni öğrenciler sona eklenir). Her gün aynı sıra ise en kolayı
+budur.</li>
+<li><strong>📍 Araca en yakından başla:</strong> Araca en yakın
+öğrenciyle başlar, kalanı en kısa yola göre sıralar. Sabah sefer okulda
+biter.</li>
+<li>Her durak için <strong>mesafe, süre ve 🧭 Yol tarifi</strong>
+düğmesi vardır.</li>
+</ul>
+<h2 id="öğrenciler-öğrenciler">Öğrenciler (👥 Öğrenciler)</h2>
+<ul>
+<li>Velilerin eklediği <strong>onay bekleyen</strong> kayıtlar listenin
+başında görünür. <strong>Onayla</strong> ya da <strong>Reddet</strong>
+(nedenini yazın).</li>
+<li><strong>＋ Yeni</strong> ile siz de öğrenci ekleyebilir, mevcut
+öğrenciyi düzenleyebilirsiniz (adres/konum haritadan seçilebilir).</li>
+</ul>
+<h2 id="uyarılar">Uyarılar</h2>
+<p>Sefer sırasında <strong>GPS ya da internet kesilirse</strong> ekranın
+üstünde <strong>kırmızı uyarı şeridi</strong> çıkar ve sesli uyarı
+verilir. Konumu açın ya da internete bağlanın; düzelince bildirir.</p>
+<h2 id="ekranı-düzenleme">Ekranı düzenleme</h2>
+<ul>
+<li>Alt panelin üstündeki <strong>çizgiye (tutamaç) dokunun</strong>:
+panel küçülür, harita büyür. Tekrar dokunun, açılır.</li>
+<li><strong>Ayarlar → Yazı ve düğme boyutu</strong> ile Küçük / Orta /
+Büyük seçin.</li>
+</ul>
+<h2 id="sanal-araç-deneme">🧪 Sanal Araç (deneme)</h2>
+<p>Gerçek seferden önce sistemi denemek için <strong>🧪 Sanal
+Araç</strong> araç hareketini simüle eder. <strong>Veliler sanal konumu
+da görür</strong>, bu yüzden gerçek servis saatinde kullanmayın.</p>
+<h1 id="yönetici-rehberi">4. Yönetici rehberi</h1>
+<h2 id="giriş">Giriş</h2>
+<p>Girişte <strong>🧑‍💼 Yönetici girişi (kullanıcı adı / şifre)</strong>
+düğmesine basın. Servis kodu, <strong>kullanıcı adı</strong> ve
+<strong>şifrenizi</strong> girin. 5 yanlış denemeden sonra 60 saniye
+kilitlenir.</p>
+<blockquote>
+<p><strong>Şifrenizi kimseyle paylaşmayın.</strong> İkinci bir yönetici
+gerekiyorsa şifre paylaşmak yerine aşağıdaki “Yönetici ekleme” bölümünü
+kullanın.</p>
+</blockquote>
+<p>Yönetici ekranı <strong>izleme ekranıdır</strong>: aracı canlı görür,
+sefer başlatamaz.</p>
+<h2 id="kullanıcıları-yönetme">Kullanıcıları yönetme</h2>
+<p><strong>⚙ Ayarlar → 👥 Kullanıcılar ve erişim talepleri</strong>:</p>
+<ul>
+<li><strong>Bekleyen erişim talepleri:</strong> Kişi uygulamadan “Erişim
+iste” dediğinde burada görünür. <strong>Görevini</strong> (Veli / Şoför)
+seçip <strong>✅ Onayla</strong> ya da <strong>✖ Reddet</strong> (neden
+yazın). Onaylanınca kişinin uygulaması kendiliğinden açılır.</li>
+<li><strong>Elle tanımlama:</strong> <strong>Görev</strong> (Veli /
+Şoför / <strong>🛡 Yönetici</strong>), <strong>ad soyad</strong> ve
+<strong>telefon</strong> yazıp <strong>Tanımla ve kod üret</strong>’e
+basın. Çıkan <strong>6 haneli kodu</strong> kişiye iletin. Kişi servis
+kodu + telefonu + bu kodla girer.</li>
+<li><strong>🗑 Sil:</strong> Kişinin erişimini <strong>hemen</strong>
+kapatır; açık oturumu da düşer.</li>
+</ul>
+<h3 id="yönetici-ekleme-ikinci-yönetici-telefonu">Yönetici ekleme
+(ikinci yönetici telefonu)</h3>
+<ol type="1">
+<li>Görev olarak <strong>🛡 Yönetici</strong>’yi seçin, ad ve telefonu
+yazın, <strong>Tanımla ve kod üret</strong>’e basın.</li>
+<li>6 haneli kodu o kişiye iletin.</li>
+<li>Kişi uygulamada <strong>servis kodu + kendi telefonu + kod</strong>
+ile girer ve yönetici ekranını görür. Kullanıcı adı/şifre gerekmez.</li>
+</ol>
+<p>Bir yönetici başka kullanıcı ekleyebilir ve silebilir; bu yüzden
+yönetici görevini yalnızca güvendiğiniz kişilere verin. Şoför ve veliler
+yönetici ekleyemez.</p>
+<h2 id="öğrenciler-ve-onaylar">Öğrenciler ve onaylar</h2>
+<ul>
+<li>Veli çocuğunu eklediğinde <strong>bildirim ve sayaç</strong> çıkar.
+<strong>👥 Öğrenciler</strong>’de bekleyenleri <strong>onaylayın /
+reddedin</strong>. Şoför de onaylayabilir; her karar olay günlüğüne
+düşer.</li>
+<li><strong>＋ Yeni</strong>, düzenleme ve <strong>🗑 Tümünü Sil</strong>
+(yeni dönem) buradadır.</li>
+<li>Konum güncelleme istekleri (<strong>📍 onay bekliyor</strong>)
+burada çıkar.</li>
+</ul>
+<h2 id="yedekleme-ve-toplu-yükleme">Yedekleme ve toplu yükleme</h2>
+<p><strong>Ayarlar → Yedekleme / Toplu yükleme</strong>:</p>
+<ul>
+<li><strong>⬇ JSON / ⬇ CSV:</strong> Öğrenci listesini indirir.</li>
+<li><strong>⬆ İçe aktar:</strong> JSON ya da CSV dosyasından öğrencileri
+yükler. <em>“Mevcut listeyi sil”</em> kutusu yeni dönem içindir.</li>
+</ul>
+<p>(Sunucu veritabanının otomatik gece yedeği ayrıca alınır; bu
+ekrandaki dosya sizin ek kopyanızdır.)</p>
+<h2 id="ayarlar">Ayarlar</h2>
+<ul>
+<li><strong>Yaklaşma alarmı:</strong> Servis bir eve bu mesafeye gelince
+veliye uyarı gider.</li>
+<li><strong>Hız limiti:</strong> Aşılırsa uyarı düşer; <strong>Hız aşımı
+günlüğü</strong>nde son kayıtlar görünür.</li>
+<li><strong>Okul adı ve konumu:</strong> Adresten ya da haritadan
+seçilir.</li>
+<li><strong>Olaylar ve Günlük:</strong> Onaylar, sefer
+başlangıç/bitişleri, uyarılar.</li>
+</ul>
+<h1 id="sık-sorulanlar-ve-sorunlar">5. Sık sorulanlar ve sorunlar</h1>
+<p><strong>Giriş yapamıyorum.</strong> Servis kodunu, telefonu ve
+(varsa) davet kodunu kontrol edin. “Yönetici sizi tanımlamış olmalı”
+uyarısı çıkarsa yönetici sizi henüz onaylamamıştır. Yönetici sizi
+sildiyse oturumunuz kapanır; yeniden <strong>Erişim iste</strong>
+yapın.</p>
+<p><strong>“Çok fazla hatalı deneme” diyor.</strong> 60 saniye bekleyip
+tekrar deneyin.</p>
+<p><strong>Servis haritada görünmüyor.</strong> Sefer başlamamıştır ya
+da çocuğunuzun kaydı henüz onaylanmamıştır. Şoförün seferi
+başlattığından emin olun.</p>
+<p><strong>Konum eski kalıyor (şoför).</strong> Konum iznini “Her zaman
+izin ver” yapın, pil muafiyetini verin, internet ve GPS’in açık olduğunu
+kontrol edin. Ekran üstündeki kırmızı şeride bakın.</p>
+<p><strong>Bildirim gelmiyor (veli).</strong> Uygulama kapalıyken
+bildirim için sunucuda Firebase ayarının yapılmış olması gerekir;
+yapılana kadar bildirimler uygulama açıkken gelir. Telefonun bildirim
+iznini ve pil tasarrufu kısıtlamasını kontrol edin.</p>
+<p><strong>Yazılar çok büyük / harita küçük.</strong> Ayarlar’dan
+<strong>Yazı ve düğme boyutu → Küçük</strong> seçin, şoförse alt panelin
+çizgisine dokunarak paneli küçültün.</p>
+<p><strong>Adres bulunamıyor.</strong> Mahalle ve sokağı sadeleştirerek
+yazın ya da <strong>şu anki konumumu kullan</strong> deyin. Adres hâlâ
+bulunamazsa şoför/yönetici öğrenciyi <strong>haritadan</strong>
+işaretleyebilir.</p>
+<p><strong>Şifremi unuttum (yönetici).</strong> Şifre sunucu
+ayarındadır; sunucuyu yöneten kişi yenisini tanımlar. Kendi şifrenizi
+başkalarına göndermeyin.</p>
+<h1 id="gizlilik">6. Gizlilik</h1>
+<ul>
+<li>Veli yalnızca <strong>kendi çocuğunun</strong> bilgisini ve servis
+konumunu görür; yönetici bilgisi velilere gitmez.</li>
+<li>Konum yalnızca <strong>sefer sırasında</strong> paylaşılır, sefer
+bitince durur.</li>
+<li>Uygulama KVKK onayı alınmadan kişisel veri göstermez.</li>
+<li>Verileriniz hakkında bilgi, düzeltme ve silme talepleriniz için
+servis işletmecisine başvurabilirsiniz.</li>
+</ul>
+<p><em>Sorunlarda yöneticinize ya da servis işletmecisine
+ulaşın.</em></p>
+</body>
+</html>
