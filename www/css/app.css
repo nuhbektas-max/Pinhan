@@ -114,3 +114,11 @@ body.night .sheet.loading::before{background:linear-gradient(90deg,#243050 25%,#
 @keyframes sk{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.sigbar,.sheet.loading::before{animation:none}}
 [hidden]{display:none!important}
+
+/* Boyut ayarı: yazı/düğme ölçeği (varsayılan orta) + küçültülebilir alt panel */
+.fs-s .sheet,.fs-s #modal .modal-body{zoom:.78}.fs-m .sheet,.fs-m #modal .modal-body{zoom:.9}.fs-l .sheet,.fs-l #modal .modal-body{zoom:1}
+.sheet{max-height:55vh}
+.grip{align-self:center;width:64px;height:20px;margin:-6px 0 -4px;border:0;background:none;cursor:pointer;flex:0 0 auto;position:relative}
+.grip::after{content:"";position:absolute;left:8px;right:8px;top:8px;height:5px;border-radius:3px;background:#c4cad6}
+.sheet#dSheet.min .small-row,.sheet#dSheet.min .row:has(#dMainBtn){display:none}
+.sheet#dSheet.min{max-height:32vh}
