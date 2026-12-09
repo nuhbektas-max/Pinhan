@@ -11,3 +11,8 @@ dist/
 *.keystore
 www/js/local.config.js
 server/.env
+
+# Oracle/VPS dağıtımı (gizli ve yerel)
+deploy/.env
+deploy/.compose.env
+deploy/data/
