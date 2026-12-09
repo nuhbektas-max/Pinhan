@@ -8,7 +8,9 @@ OUT="${BACKUP_DIR:-/opt/pinhan/backups}"
 
 if [ "${1:-}" = "--install" ]; then
   mkdir -p "$OUT"
-  ( crontab -l 2>/dev/null | grep -v "pinhan/deploy/backup.sh" ; echo "30 3 * * * /bin/bash $DIR/backup.sh >> $OUT/backup.log 2>&1" ) | crontab -
+  # (kayıtlı cron yoksa "crontab -l" hata verir; bu betiği düşürmemeli)
+  OLD="$(crontab -l 2>/dev/null || true)"
+  { printf '%s\n' "$OLD" | grep -vF "$DIR/backup.sh" | grep -v '^$' || true; echo "30 3 * * * /bin/bash $DIR/backup.sh >> $OUT/backup.log 2>&1"; } | crontab -
   bash "$0"
   echo "Kuruldu: her gece 03:30'da yedeklenir. Yedekler: $OUT"
   exit 0
