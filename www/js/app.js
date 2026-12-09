@@ -82,8 +82,13 @@
   /* Tema: 'auto' (19:00–06:00 koyu) | 'dark' | 'light' — özellikle şoför ekranı için sabit koyu seçenek */
   const themePref = () => localStorage.getItem('pinhan.theme') || 'auto';
   const isNight = () => { const p = themePref(); if (p === 'dark') return true; if (p === 'light') return false; const h = new Date().getHours(); return h >= 19 || h < 6; };
-  const themeField = () => `<label>🌓 Tema<select id="sTheme"><option value="auto">Otomatik (gece koyu)</option><option value="dark">Hep koyu</option><option value="light">Hep açık</option></select></label>`;
+  /* Yazı/düğme boyutu: 's' küçük | 'm' orta (varsayılan) | 'l' büyük; alt panelin açık/kapalı hali de hatırlanır */
+  const fsPref = () => localStorage.getItem('pinhan.fs') || 'm';
+  const applyFs = () => { ['s', 'm', 'l'].forEach((k) => document.body.classList.toggle('fs-' + k, fsPref() === k)); $('dSheet').classList.toggle('min', localStorage.getItem('pinhan.sheetmin') === '1'); [Driver.map, Parent.map].forEach((m) => m && m.resize && setTimeout(() => m.resize(), 50)); };
+  const themeField = () => `<label>🌓 Tema<select id="sTheme"><option value="auto">Otomatik (gece koyu)</option><option value="dark">Hep koyu</option><option value="light">Hep açık</option></select></label>
+    <label>🔤 Yazı ve düğme boyutu<select id="sFs"><option value="s">Küçük (harita daha büyük)</option><option value="m">Orta</option><option value="l">Büyük</option></select></label>`;
   function bindTheme(b) {
+    const f = b.querySelector('#sFs'); if (f) { f.value = fsPref(); f.onchange = () => { localStorage.setItem('pinhan.fs', f.value); applyFs(); }; }
     const t = b.querySelector('#sTheme'); if (!t) return; t.value = themePref();
     t.onchange = () => { localStorage.setItem('pinhan.theme', t.value); const n = isNight(); document.body.classList.toggle('night', n); [Driver.map, Parent.map].forEach((m) => m && m.setNight(n)); };
   }
@@ -161,7 +166,7 @@
     });
   }
   function enter(sess) {
-    App.sess = sess; document.body.classList.toggle('night', isNight());
+    App.sess = sess; document.body.classList.toggle('night', isNight()); applyFs();
     const M = { driver: Driver, admin: Admin, parent: Parent }[sess.role];
     UI.show(sess.role === 'parent' ? 'parent' : 'driver'); M.setup(); Push.register(sess);
     const sheet = $(sess.role === 'parent' ? 'pSheet' : 'dSheet'); sheet.classList.add('loading'); // ilk veri gelene dek iskelet görünümü
@@ -244,6 +249,7 @@
       $('dRoute').onclick = () => this.routeModal();
       $('dSettings').onclick = () => this.settingsModal();
       $('dSim').onclick = () => this.toggleSim();
+      $('dGrip').onclick = () => { const m = !$('dSheet').classList.contains('min'); localStorage.setItem('pinhan.sheetmin', m ? '1' : '0'); applyFs(); };
       $('dRecenter').onclick = () => this.map.recenterOnVehicle();
       bindMe($('dMe'), this.map);
       $('dTheme').onclick = () => { this.night = !this.night; document.body.classList.toggle('night', this.night); this.map.setNight(this.night); };
