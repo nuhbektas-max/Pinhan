@@ -9,4 +9,4 @@
    Yönetici kullanıcı adı/şifre sorulur; HTTPS sertifikası Caddy ile otomatik alınır.
 4. Fly'daki veriyi taşıma (isteğe bağlı): kendi bilgisayarında `fly ssh sftp get /data/pinhan.db` ile dosyayı indirip makinede `/opt/pinhan/deploy/data/pinhan.db` olarak koy, `docker compose --env-file .compose.env restart app` çalıştır.
 5. Güncelleme: aynı komutu yeniden çalıştırmak yeterli (`git pull` + yeniden derleme).
-6. Yedek: `/opt/pinhan/deploy/data/pinhan.db` dosyasını düzenli kopyala (ör. cron + `sqlite3 .backup`).
+6. Yedek (bir kez kur): `sudo bash /opt/pinhan/deploy/backup.sh --install` — her gece 03:30'da `pinhan.db` yedeklenir, son 14 yedek `/opt/pinhan/backups` altında kalır. Elle yedek: `sudo bash /opt/pinhan/deploy/backup.sh`. Yedekleri ayrıca kendi bilgisayarına da indirmeniz önerilir (makine silinirse yedekler de gider).
