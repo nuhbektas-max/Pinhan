@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS invites (               -- Yöneticinin tanımladığ
   id TEXT PRIMARY KEY,
   vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
   phone TEXT NOT NULL,                             -- normalize: son 10 hane
-  role TEXT NOT NULL CHECK (role IN ('driver','parent')),
+  role TEXT NOT NULL CHECK (role IN ('driver','parent','admin')),
   name TEXT NOT NULL DEFAULT '',
   code TEXT NOT NULL,                              -- 6 haneli davet kodu
   created INTEGER NOT NULL,

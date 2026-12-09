@@ -98,6 +98,12 @@ def init_db(path=None):
         con.executescript((HERE / "schema.sql").read_text())
         con.execute("INSERT INTO push_tokens SELECT * FROM push_tokens_old")
         con.execute("DROP TABLE push_tokens_old")
+    row = con.execute("SELECT sql FROM sqlite_master WHERE name='invites'").fetchone()
+    if row and "'driver','parent')" in row[0]:  # CHECK kısıtı 'admin' (ikinci yönetici) rolüne izin vermiyordu → tabloyu yeniden kur
+        con.executescript("ALTER TABLE invites RENAME TO invites_old;")
+        con.executescript((HERE / "schema.sql").read_text())
+        con.execute("INSERT INTO invites SELECT * FROM invites_old")
+        con.execute("DROP TABLE invites_old")
     if "photo_ver" not in [r[1] for r in con.execute("PRAGMA table_info(students)")]:  # eski veritabanı geçişi
         con.execute("ALTER TABLE students ADD COLUMN photo_ver INTEGER NOT NULL DEFAULT 0")
     con.commit()
@@ -143,7 +149,7 @@ def auth(token):
     v = db().execute("SELECT * FROM vehicles WHERE code=?", (code,)).fetchone()
     if not v:
         raise ApiError("Servis bulunamadı", 404)
-    if role in ("driver", "parent") and not db().execute(
+    if (role in ("driver", "parent") or (role == "admin" and phone != "admin")) and not db().execute(
             "SELECT 1 FROM invites WHERE vehicle_id=? AND phone=? AND role=?", (v["id"], phone, role)).fetchone():
         raise ApiError("Hesabınız yönetici tarafından kaldırıldı.", 401)  # davet silinince açık oturum da düşer
     return v, {"role": role, "phone": phone}
@@ -612,13 +618,13 @@ def _new_invite(v, phone, role, name, code):
 
 
 def op_addInvite(v, a, args):
-    """Yönetici bir şoför/veli tanımlar; 6 haneli davet kodu üretilir (kullanıcıya yönetici iletir)."""
+    """Yönetici bir şoför/veli/yönetici tanımlar; 6 haneli davet kodu üretilir (kullanıcıya yönetici iletir)."""
     need(a["role"] == "admin", "Yalnızca yönetici kullanıcı tanımlayabilir")
     phone, role, name = norm_phone(args.get("phone")), args.get("role"), str(args.get("name") or "").strip()[:80]
     if len(phone) < 10:
         raise ApiError("Geçerli bir telefon numarası girin.")
-    if role not in ("driver", "parent"):
-        raise ApiError("Görev şoför veya veli olmalı.")
+    if role not in ("driver", "parent", "admin"):
+        raise ApiError("Görev şoför, veli veya yönetici olmalı.")
     d = db()
     if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], phone)).fetchone():
         raise ApiError("Bu numara zaten tanımlı. Önce eski kaydı silin.")
@@ -634,8 +640,8 @@ def op_approveAccess(v, a, args):
     if not r:
         raise ApiError("Talep bulunamadı.", 404)
     role = args.get("role") or r["role"]
-    if role not in ("driver", "parent"):
-        raise ApiError("Görev şoför veya veli olmalı.")
+    if role not in ("driver", "parent", "admin"):
+        raise ApiError("Görev şoför, veli veya yönetici olmalı.")
     if d.execute("SELECT 1 FROM invites WHERE vehicle_id=? AND phone=?", (v["id"], r["phone"])).fetchone():
         raise ApiError("Bu numara zaten tanımlı.")
     d.execute("DELETE FROM access_requests WHERE id=?", (r["id"],))

@@ -256,7 +256,7 @@ class Invites(unittest.TestCase):
         L = lambda ph, inv, code="ANK-001": c.post("/api/login", json={"code": code, "phone": ph, "invite": inv})
         self.assertEqual(L("05441112233", "123456").status_code, 401)  # tanımsız numara giremez
         self.assertEqual(op(at, "addInvite", phone="123", role="driver").status_code, 400)
-        self.assertEqual(op(at, "addInvite", phone="05441112233", role="admin").status_code, 400)
+        self.assertEqual(op(at, "addInvite", phone="05441112233", role="root").status_code, 400)
         self.assertEqual(op(at, "addInvite", phone="0544 111 22 33", role="driver", name="Kemal Usta").status_code, 200)
         self.assertEqual(op(at, "addInvite", phone="05441112233", role="parent").status_code, 400)  # aynı numara iki kez
         self.assertEqual(op(at, "addInvite", phone="05446667788", role="parent", name="Veli Bir").status_code, 200)
@@ -271,6 +271,14 @@ class Invites(unittest.TestCase):
         self.assertEqual(op(dt, "addInvite", phone="05440000000", role="parent").status_code, 403)  # yalnız yönetici
         self.assertEqual(op(pt, "removeInvite", id=inv["5441112233"]["id"]).status_code, 403)
         self.assertGreater(next(i for i in S(at)["invites"] if i["phone"] == "5441112233")["lastLogin"], 0)
+        # ikinci yönetici telefonu: kendi numarası + kodla girer, kullanıcı tanımlayabilir; silinince oturumu düşer
+        self.assertEqual(op(at, "addInvite", phone="05449990011", role="admin", name="Yönetici 2").status_code, 200)
+        a2i = next(i for i in S(at)["invites"] if i["phone"] == "5449990011")
+        a2r = L("05449990011", a2i["code"]); self.assertEqual(a2r.get_json()["role"], "admin"); a2 = a2r.get_json()["token"]
+        self.assertEqual(op(a2, "addInvite", phone="05441230000", role="parent").status_code, 200)
+        self.assertEqual(op(dt, "addInvite", phone="05440000001", role="admin").status_code, 403)  # şoför yönetici ekleyemez
+        self.assertEqual(op(at, "removeInvite", id=a2i["id"]).status_code, 200)
+        self.assertEqual(c.get("/api/state", query_string={"token": a2}).status_code, 401)
         # silinince açık oturum da düşer
         self.assertEqual(op(at, "removeInvite", id=inv["5446667788"]["id"]).status_code, 200)
         self.assertEqual(c.get("/api/state", query_string={"token": pt}).status_code, 401)
@@ -280,6 +288,22 @@ class Invites(unittest.TestCase):
         for _ in range(5): L("05441112233", "999999")
         self.assertEqual(L("05441112233", inv["5441112233"]["code"]).status_code, 429)
         srv._FAILS.clear()
+
+
+class InviteMigration(unittest.TestCase):
+    def test_old_check_constraint_rebuilt(self):
+        import tempfile, os
+        path = os.path.join(tempfile.mkdtemp(), "old.db")
+        con = srv.sqlite3.connect(path)
+        con.executescript((srv.HERE / "schema.sql").read_text().replace("'driver','parent','admin')),\n  name", "'driver','parent')),\n  name", 1))
+        con.execute("INSERT INTO vehicles (code, plate, driver_name, driver_phone, school_name, school_lat, school_lng) VALUES ('X','p','d','1','s',1,1)")
+        con.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES ('i1',1,'5441112233','driver','K','123456',1)")
+        con.commit(); con.close()
+        srv.init_db(path)
+        con = srv.sqlite3.connect(path)
+        con.execute("INSERT INTO invites (id, vehicle_id, phone, role, name, code, created) VALUES ('i2',1,'5449990011','admin','A','654321',1)")
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM invites").fetchone()[0], 2)  # eski kayıt korundu
+        con.close()
 
 
 class AccessRequests(unittest.TestCase):
