@@ -2,7 +2,7 @@
 
 Etkinleştirme: Firebase konsolu → Proje ayarları → Hizmet hesapları → "Yeni özel anahtar" JSON'unu indirin ve
   export FCM_SERVICE_ACCOUNT=/yol/service-account.json
-ayarlayın; pip install google-auth requests. Ayar yoksa push sessizce devre dışı kalır.
+ayarlayın (ya da Fly gibi dosya koyamadığınız yerde JSON'un TÜM içeriğini FCM_SERVICE_ACCOUNT_JSON gizli değişkenine yazın); pip install google-auth requests. Ayar yoksa push sessizce devre dışı kalır.
 """
 import json
 import os
@@ -15,7 +15,7 @@ _lock = threading.Lock()
 
 
 def enabled():
-    return bool(os.environ.get("FCM_SERVICE_ACCOUNT"))
+    return bool(os.environ.get("FCM_SERVICE_ACCOUNT") or os.environ.get("FCM_SERVICE_ACCOUNT_JSON"))
 
 
 def _access_token():
@@ -24,10 +24,16 @@ def _access_token():
 
     with _lock:
         if _state["creds"] is None:
-            path = os.environ["FCM_SERVICE_ACCOUNT"]
-            _state["creds"] = service_account.Credentials.from_service_account_file(
-                path, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
-            _state["project"] = json.load(open(path))["project_id"]
+            scopes = ["https://www.googleapis.com/auth/firebase.messaging"]
+            raw = os.environ.get("FCM_SERVICE_ACCOUNT_JSON")
+            if raw:  # gizli değişkenden (dosya yok): JSON içeriği
+                info = json.loads(raw)
+                _state["creds"] = service_account.Credentials.from_service_account_info(info, scopes=scopes)
+                _state["project"] = info["project_id"]
+            else:
+                path = os.environ["FCM_SERVICE_ACCOUNT"]
+                _state["creds"] = service_account.Credentials.from_service_account_file(path, scopes=scopes)
+                _state["project"] = json.load(open(path))["project_id"]
         if not _state["creds"].valid:
             _state["creds"].refresh(Request())
         return _state["creds"].token, _state["project"]
