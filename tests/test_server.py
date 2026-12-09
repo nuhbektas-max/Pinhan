@@ -431,3 +431,16 @@ class SeedAndDeleteAll(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
+
+
+class FcmEnv(unittest.TestCase):
+    def test_enabled_by_json_secret(self):
+        import push, os
+        old = {k: os.environ.pop(k, None) for k in ("FCM_SERVICE_ACCOUNT", "FCM_SERVICE_ACCOUNT_JSON")}
+        try:
+            self.assertFalse(push.enabled())
+            os.environ["FCM_SERVICE_ACCOUNT_JSON"] = "{}"; self.assertTrue(push.enabled())
+        finally:
+            os.environ.pop("FCM_SERVICE_ACCOUNT_JSON", None)
+            for k, v in old.items():
+                if v is not None: os.environ[k] = v

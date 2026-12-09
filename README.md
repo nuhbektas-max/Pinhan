@@ -59,7 +59,7 @@ API_BASE=https://pinhan.fly.dev node scripts/make-local-config.js
 - **Otomatik dağıtım:** `.github/workflows/fly-deploy.yml` her `main` birleştirmesinde Fly'a dağıtır (GitHub Actions → Fly dağıtımı → Run workflow ile elle de). Bir kez `FLY_API_TOKEN` secret'ı gerekir: Fly'da https://fly.io/apps/pinhan/tokens ile anahtar oluşturun, GitHub'da Settings → Secrets and variables → Actions'a ekleyin. Panelden ilk kurulum sonrası yeni sürümler kendiliğinden yüklenmez.
 - İlk açılışta ANK-001 servisi, boş öğrenci listesiyle oluşur; şoför telefonu ve yönetici şifresi `fly secrets` değerlerinden uygulanır (değiştirmek için `fly secrets set` ile yeniden yazın).
 - Yedek: `fly ssh sftp get /data/pinhan.db` ile veritabanını indirin (düzenli yedek alın).
-- Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak verilir.
+- Push (FCM) için ek olarak Firebase hizmet hesabı gerekir (aşağıdaki "Push bildirimleri"); sunucuda `FCM_SERVICE_ACCOUNT` dosya yolu olarak, ya da (Fly) JSON içeriği `FCM_SERVICE_ACCOUNT_JSON` gizli değişkeni olarak verilir.
 - Başka bir barındırma (VPS, Render, Railway…) kullanırsanız aynı `Dockerfile` çalışır: `/data` kalıcı diske bağlanmalı, HTTPS olmalı, tek örnek çalışmalıdır. Render'ın ücretsiz katmanı kalıcı disk vermez (veri kaybolur).
 
 ## Gerçek (çok cihazlı) çalışma — Flask + SQLite
